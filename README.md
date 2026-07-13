@@ -55,6 +55,8 @@ uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_
 # paste into TOKEN_ENCRYPTION_KEY in .env
 ```
 
+Every env var (required vs optional, where it comes from): [docs/HANDOFF.md — Environment variables](docs/HANDOFF.md#environment-variables). Also annotated in `.env.example`.
+
 ### Local OAuth (CIMD requires public HTTPS)
 
 1. Terminal A: `uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000`

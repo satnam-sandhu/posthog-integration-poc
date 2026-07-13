@@ -515,17 +515,26 @@ Static infrastructure keys → **secrets manager / KMS**.
 
 ## Quick reference — env vars
 
-| Var | Local | Prod |
-| --- | --- | --- |
-| `APP_BASE_URL` | Cloudflare/ngrok HTTPS URL | Stable product HTTPS origin |
-| `TOKEN_ENCRYPTION_KEY` | Generated Fernet key | Secrets manager |
-| `ALLOW_LOCALHOST_REDIRECTS` | `true` only if needed for local DX | **`false`** |
-| `OAUTH_CLIENT_ID` | Usually unset (derived) | Set only if CIMD hosted off-app |
-| `OAUTH_ISSUER` | `https://oauth.posthog.com` | Same |
-| `OAUTH_SCOPES` | As needed for POC | Tighten |
-| `OAUTH_REQUIRED_ACCESS_LEVEL` | `organization` | Match product UX |
-| `DATABASE_PATH` | `./data/poc.db` | N/A if Postgres |
-| `DEFAULT_TENANT_*` | Demo only | Replace with real identity |
+See also [HANDOFF — Environment variables](HANDOFF.md#environment-variables) for “where to get each value.”
+
+| Var | Required | Source | Local | Prod |
+| --- | --- | --- | --- | --- |
+| `APP_BASE_URL` | Yes | You (public HTTPS origin of this app) | Tunnel URL from cloudflared/ngrok | Stable product HTTPS origin |
+| `TOKEN_ENCRYPTION_KEY` | Yes | **Generate** with Fernet (not PostHog) | Laptop `.env` | Secrets manager |
+| `ALLOW_LOCALHOST_REDIRECTS` | No | You | `true` only if needed for DX | **`false`** |
+| `OAUTH_CLIENT_ID` | No | You, only if CIMD hosted elsewhere | Usually unset (derived from `APP_BASE_URL`) | Set only if CIMD off-app |
+| `OAUTH_ISSUER` | No | PostHog fixed URL | `https://oauth.posthog.com` | Same |
+| `OAUTH_SCOPES` | No | You pick from PostHog `scopes_supported` | As in `.env.example` | Tighten to least privilege |
+| `OAUTH_REQUIRED_ACCESS_LEVEL` | No | You (`organization` / `project` / omit) | `organization` | Match product UX |
+| `DATABASE_PATH` | No | You | `./data/poc.db` | N/A if Postgres |
+| `DEFAULT_TENANT_ID` / `DEFAULT_TENANT_NAME` | No | You invent for POC | Demo values | Replace with real identity |
+
+```bash
+# TOKEN_ENCRYPTION_KEY
+uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+No PostHog personal API key or `client_secret` is required for this CIMD + PKCE flow.
 
 ---
 

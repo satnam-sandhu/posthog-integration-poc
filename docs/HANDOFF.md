@@ -92,6 +92,42 @@ cloudflared tunnel --url http://127.0.0.1:8000
 | Reveal instrumentation | Full `phc_…` + sdk snippet |
 | DB / summary | Access + refresh credentials present (not returned in plaintext on status) |
 
+## Environment variables
+
+Copy `.env.example` → `.env`. **Nothing here comes from a PostHog dashboard** except scopes you choose to request. There is no PostHog `client_secret` to paste.
+
+| Variable | Required? | Where it comes from | Example / default |
+| --- | --- | --- | --- |
+| `APP_BASE_URL` | **Yes** | **You.** Public HTTPS origin of this app. Local: Cloudflare/ngrok tunnel URL. Prod: your real domain. No trailing slash. | `https://abc.trycloudflare.com` |
+| `TOKEN_ENCRYPTION_KEY` | **Yes** | **You generate** (not from PostHog). Fernet key for encrypting stored tokens. | see command below |
+| `OAUTH_ISSUER` | No | Fixed PostHog OAuth host (region-agnostic). Keep default unless PostHog docs change. | `https://oauth.posthog.com` |
+| `OAUTH_SCOPES` | No | **You choose** from [PostHog scopes](https://oauth.posthog.com/.well-known/oauth-authorization-server) (`scopes_supported`). Must include enough for project sync (`project:read`) + future API needs. | see `.env.example` |
+| `OAUTH_REQUIRED_ACCESS_LEVEL` | No | **You choose:** `organization`, `project`, or omit. Forces consent UI access level. | `organization` |
+| `OAUTH_CLIENT_ID` | No | **Only if** CIMD is hosted off this app. Else omit → `{APP_BASE_URL}/oauth-client`. | unset |
+| `ALLOW_LOCALHOST_REDIRECTS` | No | **You.** `true` only for local DX when tunnel + localhost callbacks both needed. **`false` in prod.** | `false` |
+| `DATABASE_PATH` | No | **You.** SQLite file path (POC). | `./data/poc.db` |
+| `DEFAULT_TENANT_ID` | No | **You invent** for POC single-tenant. Replace with real auth in prod. | `tenant_demo` |
+| `DEFAULT_TENANT_NAME` | No | Label for that demo tenant. | `Demo Tenant` |
+
+### Generate `TOKEN_ENCRYPTION_KEY`
+
+```bash
+uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+Paste the output into `.env` once per environment. Losing it → cannot decrypt existing DB rows.
+
+### Get `APP_BASE_URL` locally
+
+```bash
+cloudflared tunnel --url http://127.0.0.1:8000
+# copy the https://….trycloudflare.com URL → APP_BASE_URL
+```
+
+Restart uvicorn after any `.env` change.
+
+Full local/prod notes: [CONNECT_FLOW.md](CONNECT_FLOW.md#quick-reference--env-vars).
+
 ## Credentials cheat sheet
 
 | Key | Prefix | Store | Later use |
