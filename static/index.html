@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PostHog Connect POC</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --panel: #1a222c;
+      --text: #e8eef5;
+      --muted: #9aa8b6;
+      --accent: #1d4ed8;
+      --accent-hover: #2563eb;
+      --ok: #16a34a;
+      --err: #dc2626;
+      --border: #2a3542;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: "IBM Plex Sans", "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--sans);
+      color: var(--text);
+      background:
+        radial-gradient(1200px 600px at 10% -10%, #1e3a5f 0%, transparent 55%),
+        radial-gradient(900px 500px at 100% 0%, #123524 0%, transparent 50%),
+        var(--bg);
+      display: grid;
+      place-items: center;
+      padding: 2rem;
+    }
+    main {
+      width: min(640px, 100%);
+      background: color-mix(in srgb, var(--panel) 92%, transparent);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.75rem;
+      backdrop-filter: blur(8px);
+    }
+    h1 { margin: 0 0 0.35rem; font-size: 1.35rem; letter-spacing: -0.02em; }
+    p.lead { margin: 0 0 1.25rem; color: var(--muted); line-height: 1.45; }
+    .row { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1rem; }
+    button, a.btn {
+      appearance: none;
+      border: 0;
+      border-radius: 8px;
+      padding: 0.7rem 1rem;
+      font: 600 0.95rem var(--sans);
+      cursor: pointer;
+      text-decoration: none;
+      color: white;
+      background: var(--accent);
+    }
+    button:hover, a.btn:hover { background: var(--accent-hover); }
+    button.secondary, a.btn.secondary {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .status {
+      padding: 0.75rem 0.9rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #12181f;
+      margin-bottom: 1rem;
+      font-size: 0.9rem;
+    }
+    .status.ok { border-color: color-mix(in srgb, var(--ok) 50%, var(--border)); }
+    .status.err { border-color: color-mix(in srgb, var(--err) 50%, var(--border)); color: #fecaca; }
+    .meta { color: var(--muted); font-size: 0.85rem; line-height: 1.5; }
+    .meta strong { color: var(--text); font-weight: 600; }
+    ul { list-style: none; padding: 0; margin: 0.75rem 0 0; }
+    li {
+      border-top: 1px solid var(--border);
+      padding: 0.75rem 0;
+      display: grid;
+      gap: 0.35rem;
+    }
+    code {
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      background: #0c1015;
+      padding: 0.15rem 0.35rem;
+      border-radius: 4px;
+    }
+    pre {
+      margin: 0.5rem 0 0;
+      padding: 0.75rem;
+      overflow: auto;
+      background: #0c1015;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      font: 0.78rem/1.4 var(--mono);
+      white-space: pre-wrap;
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>PostHog Connect</h1>
+    <p class="lead">OAuth POC. Authorize → store encrypted keys for instrumentation, future API access, and refresh.</p>
+
+    <div id="banner" class="status hidden"></div>
+    <div id="status" class="status">Loading connection…</div>
+
+    <div class="row">
+      <a class="btn" id="connect" href="/api/oauth/start">Connect PostHog</a>
+      <button class="secondary" id="disconnect" type="button" disabled>Disconnect</button>
+    </div>
+
+    <div id="projects" class="hidden">
+      <div class="meta"><strong>Projects</strong> — reveal instrumentation key (<code>phc_</code>) for SDK init</div>
+      <ul id="project-list"></ul>
+    </div>
+  </main>
+
+  <script>
+    const params = new URLSearchParams(location.search);
+    const banner = document.getElementById("status");
+    const flash = document.getElementById("banner");
+    const disconnectBtn = document.getElementById("disconnect");
+    const projectList = document.getElementById("project-list");
+    const projectsWrap = document.getElementById("projects");
+
+    if (params.get("connected")) {
+      flash.textContent = params.get("warn") === "no_projects"
+        ? "Connected, but no projects/api_token synced. Check scopes and region (see /api/connection warning)."
+        : "Connected. Access, refresh, and project API keys stored encrypted.";
+      flash.className = params.get("warn") === "no_projects" ? "status err" : "status ok";
+      flash.classList.remove("hidden");
+      history.replaceState({}, "", "/");
+    }
+    if (params.get("error")) {
+      flash.textContent = "OAuth error: " + params.get("error");
+      flash.className = "status err";
+      flash.classList.remove("hidden");
+      history.replaceState({}, "", "/");
+    }
+
+    function el(tag, text, className) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text != null) node.textContent = text;
+      return node;
+    }
+
+    async function load() {
+      const res = await fetch("/api/connection");
+      const data = await res.json();
+      if (!data.connected) {
+        banner.textContent = "Not connected.";
+        banner.className = "status";
+        disconnectBtn.disabled = true;
+        projectsWrap.classList.add("hidden");
+        return;
+      }
+      const c = data.connection;
+      banner.className = data.warning ? "status err" : "status ok";
+      banner.replaceChildren();
+      const title = el("div");
+      title.append(
+        el("strong", "Connected"),
+        document.createTextNode(` · ${(c.region || "").toUpperCase()} · ${c.api_host || ""}`)
+      );
+      banner.appendChild(title);
+      const meta = el("div", null, "meta");
+      meta.textContent = [
+        c.posthog_user_email || "user unknown",
+        "org " + (c.organization_name || c.organization_id || "n/a"),
+        "scopes " + (c.scopes || ""),
+      ].join(" · ");
+      banner.appendChild(meta);
+      if (data.warning) {
+        banner.appendChild(el("div", data.warning, "meta"));
+      }
+      disconnectBtn.disabled = false;
+      projectsWrap.classList.remove("hidden");
+      projectList.replaceChildren();
+      (data.projects || []).forEach((p) => {
+        const li = document.createElement("li");
+        const head = el("div");
+        head.append(el("strong", p.name || "Project"), document.createTextNode(" "));
+        head.appendChild(el("span", "#" + p.project_id, "meta"));
+        li.appendChild(head);
+        li.appendChild(el("div", "api_token " + (p.api_token_masked || ""), "meta"));
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.dataset.id = p.id;
+        btn.textContent = "Reveal instrumentation key";
+        li.appendChild(btn);
+        const pre = document.createElement("pre");
+        pre.className = "hidden";
+        pre.dataset.out = p.id;
+        li.appendChild(pre);
+        projectList.appendChild(li);
+      });
+    }
+
+    projectList.addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-id]");
+      if (!btn) return;
+      const id = btn.getAttribute("data-id");
+      const out = projectList.querySelector(`pre[data-out="${id}"]`);
+      const res = await fetch(`/api/connection/projects/${id}/instrumentation`);
+      const data = await res.json();
+      if (!res.ok) {
+        out.textContent = JSON.stringify(data, null, 2);
+      } else {
+        out.textContent = JSON.stringify({
+          api_token: data.api_token,
+          api_host: data.api_host,
+          sdk: data.sdk_snippet.js,
+        }, null, 2);
+      }
+      out.classList.remove("hidden");
+    });
+
+    disconnectBtn.addEventListener("click", async () => {
+      await fetch("/api/connection", { method: "DELETE" });
+      await load();
+    });
+
+    load().catch((err) => {
+      banner.textContent = String(err);
+      banner.className = "status err";
+    });
+  </script>
+</body>
+</html>
