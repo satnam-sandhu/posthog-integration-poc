@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from app.config import get_settings
+from app.config import get_settings, OAUTH_SCOPES
 from app.crypto import decrypt_str, encrypt_str, mask_secret
 from app.db import get_db, row_to_dict, utc_now
 from app.oauth_pkce import generate_code_verifier, generate_state
@@ -160,7 +160,7 @@ def _persist_connection(
     now = utc_now()
     connection_id = str(uuid.uuid4())
     org = _extract_organization(userinfo, projects)
-    scopes = token_payload.get("scope") or get_settings().oauth_scopes
+    scopes = token_payload.get("scope") or OAUTH_SCOPES
 
     with get_db() as conn:
         existing = conn.execute(

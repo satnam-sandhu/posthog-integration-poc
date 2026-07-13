@@ -5,6 +5,14 @@ from cryptography.fernet import Fernet, InvalidToken
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# Hardcoded OAuth request params (not env). Change in code when product needs differ.
+# Keep project:read so connect can sync phc_ keys; query/insight for future API fetch.
+OAUTH_SCOPES = (
+    "openid profile email user:read organization:read "
+    "project:read query:read insight:read"
+)
+OAUTH_REQUIRED_ACCESS_LEVEL: str | None = "organization"
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -17,11 +25,6 @@ class Settings(BaseSettings):
     token_encryption_key: str
     oauth_client_id: str | None = None
     oauth_issuer: str = "https://oauth.posthog.com"
-    oauth_scopes: str = (
-        "openid profile email user:read organization:read "
-        "project:read query:read insight:read"
-    )
-    oauth_required_access_level: str | None = "organization"
     # Only for local DX. Never enable on a public production host.
     allow_localhost_redirects: bool = False
     database_path: str = "./data/poc.db"

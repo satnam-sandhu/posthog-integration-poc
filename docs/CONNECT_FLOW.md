@@ -214,7 +214,7 @@ Plain `http://127.0.0.1` **will fail** authorize with `Invalid client_id paramet
 | DB | SQLite file | Postgres (same table shapes); backups; migrations |
 | Tenancy | `DEFAULT_TENANT_ID` | Real auth; every row scoped to authenticated tenant/workspace |
 | Token access | Open `/instrumentation` on POC | AuthZ + audit log; never log raw tokens |
-| Scopes | Broad-ish for demo | Least privilege for the product |
+| Scopes / access level | Hardcoded in `app/config.py` | Edit `OAUTH_SCOPES` / `OAUTH_REQUIRED_ACCESS_LEVEL` in code |
 | Refresh | On-demand before API call | Same pattern; handle revoked refresh → re-connect UX |
 | CIMD cache | `Cache-Control: max-age=300` | Keep short enough that redirect URI changes propagate |
 | Verification | Unverified app banner OK | Optional: email PostHog for verified integration; optional org CIMD verification token |
@@ -524,10 +524,10 @@ See also [HANDOFF — Environment variables](HANDOFF.md#environment-variables) f
 | `ALLOW_LOCALHOST_REDIRECTS` | No | You | `true` only if needed for DX | **`false`** |
 | `OAUTH_CLIENT_ID` | No | You, only if CIMD hosted elsewhere | Usually unset (derived from `APP_BASE_URL`) | Set only if CIMD off-app |
 | `OAUTH_ISSUER` | No | PostHog fixed URL | `https://oauth.posthog.com` | Same |
-| `OAUTH_SCOPES` | No | You pick from PostHog `scopes_supported` | As in `.env.example` | Tighten to least privilege |
-| `OAUTH_REQUIRED_ACCESS_LEVEL` | No | You (`organization` / `project` / omit) | `organization` | Match product UX |
 | `DATABASE_PATH` | No | You | `./data/poc.db` | N/A if Postgres |
 | `DEFAULT_TENANT_ID` / `DEFAULT_TENANT_NAME` | No | You invent for POC | Demo values | Replace with real identity |
+
+**Hardcoded in `app/config.py` (not env):** `OAUTH_SCOPES`, `OAUTH_REQUIRED_ACCESS_LEVEL`. Edit there to tighten scopes for production.
 
 ```bash
 # TOKEN_ENCRYPTION_KEY

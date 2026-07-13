@@ -101,13 +101,13 @@ Copy `.env.example` → `.env`. **Nothing here comes from a PostHog dashboard** 
 | `APP_BASE_URL` | **Yes** | **You.** Public HTTPS origin of this app. Local: Cloudflare/ngrok tunnel URL. Prod: your real domain. No trailing slash. | `https://abc.trycloudflare.com` |
 | `TOKEN_ENCRYPTION_KEY` | **Yes** | **You generate** (not from PostHog). Fernet key for encrypting stored tokens. | see command below |
 | `OAUTH_ISSUER` | No | Fixed PostHog OAuth host (region-agnostic). Keep default unless PostHog docs change. | `https://oauth.posthog.com` |
-| `OAUTH_SCOPES` | No | **You choose** from [PostHog scopes](https://oauth.posthog.com/.well-known/oauth-authorization-server) (`scopes_supported`). Must include enough for project sync (`project:read`) + future API needs. | see `.env.example` |
-| `OAUTH_REQUIRED_ACCESS_LEVEL` | No | **You choose:** `organization`, `project`, or omit. Forces consent UI access level. | `organization` |
 | `OAUTH_CLIENT_ID` | No | **Only if** CIMD is hosted off this app. Else omit → `{APP_BASE_URL}/oauth-client`. | unset |
 | `ALLOW_LOCALHOST_REDIRECTS` | No | **You.** `true` only for local DX when tunnel + localhost callbacks both needed. **`false` in prod.** | `false` |
 | `DATABASE_PATH` | No | **You.** SQLite file path (POC). | `./data/poc.db` |
 | `DEFAULT_TENANT_ID` | No | **You invent** for POC single-tenant. Replace with real auth in prod. | `tenant_demo` |
 | `DEFAULT_TENANT_NAME` | No | Label for that demo tenant. | `Demo Tenant` |
+
+**Not in `.env` (hardcoded in `app/config.py`):** `OAUTH_SCOPES`, `OAUTH_REQUIRED_ACCESS_LEVEL`. Change in code when product needs differ.
 
 ### Generate `TOKEN_ENCRYPTION_KEY`
 

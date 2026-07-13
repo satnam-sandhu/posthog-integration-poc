@@ -6,7 +6,7 @@ from urllib.parse import urlencode
 
 import httpx
 
-from app.config import Settings, get_settings
+from app.config import Settings, get_settings, OAUTH_REQUIRED_ACCESS_LEVEL, OAUTH_SCOPES
 from app.oauth_pkce import code_challenge_s256
 
 
@@ -23,13 +23,13 @@ def build_authorize_url(*, state: str, code_verifier: str, settings: Settings | 
         "response_type": "code",
         "client_id": settings.client_id,
         "redirect_uri": settings.redirect_uri,
-        "scope": settings.oauth_scopes,
+        "scope": OAUTH_SCOPES,
         "state": state,
         "code_challenge": code_challenge_s256(code_verifier),
         "code_challenge_method": "S256",
     }
-    if settings.oauth_required_access_level:
-        params["required_access_level"] = settings.oauth_required_access_level
+    if OAUTH_REQUIRED_ACCESS_LEVEL:
+        params["required_access_level"] = OAUTH_REQUIRED_ACCESS_LEVEL
     return f"{settings.authorize_url}?{urlencode(params)}"
 
 
