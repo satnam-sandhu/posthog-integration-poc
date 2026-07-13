@@ -13,10 +13,24 @@ PostHog: [OAuth integration](https://posthog.com/docs/api/oauth)
 | Store `pha_` (API access) | Building product analytics UI |
 | Store `phr_` (refresh) | Showing live PostHog data in this app |
 | Store `phc_` (instrumentation) per project | Multi-tenant auth (demo tenant only) |
-| Reveal masked/full keys for testing | Production hardening (see gaps below) |
+| Explicit project select (dropdown) + validate | Helix conversation UX |
+| View / download `phc_` for selected project | Creating PostHog personal API keys |
 
 **Why store API tokens if we don’t fetch data here?**  
 So the production app can later: instrument with `phc_`, call REST with `pha_`, renew with `phr_` — without inventing a second connect flow.
+
+### Helix ticket credential mapping (important)
+
+Helix copy may say “API key.” PostHog has **three different** secrets:
+
+| Ticket / Helix intent | Correct PostHog credential | This POC |
+| --- | --- | --- |
+| Authenticate PM without paste | OAuth (`pha_` / `phr_`) | Yes |
+| Instrument customer codebase / config file with PR | Project `api_token` (`phc_…`) | Yes — `posthog_projects.api_token_enc` |
+| Helix server reads PostHog for KPIs later | OAuth Bearer (`pha_`, refresh via `phr_`) | Yes — prefer over minting personal keys |
+| “Personal API key” in PostHog settings UI | User private key — **not** for SDK init | **Not** created; wrong secret for instrumentation |
+
+Do **not** put a personal API key in the downloadable instrumentation config. Use **`phc_` + API host**.
 
 | Stored | Used later for |
 | --- | --- |
@@ -29,8 +43,10 @@ So the production app can later: instrument with `phc_`, call REST with `pha_`, 
 1. User clicks **Connect PostHog** → OAuth consent.  
 2. Callback stores encrypted **`pha_` + `phr_`**.  
 3. App syncs projects → stores encrypted **`phc_`**.  
-4. UI shows connection + can reveal instrumentation key.  
-5. Code includes `get_valid_access_token()` (refresh-as-needed) for **future** API clients — unused by a “fetch data” UI here.
+4. User picks a project from the **dropdown** (selects immediately).  
+5. **View** or **Download .env** for the selected project's `phc_`.  
+6. **Validate** re-checks OAuth + selected project (returning-user path).  
+7. `get_valid_access_token()` supports future Helix API reads.
 
 ## Architecture
 
@@ -45,9 +61,11 @@ Browser ──► GET /api/oauth/start
          GET /oauth/callback?code&state
               │  exchange code → pha_/phr_
               │  GET /api/projects/ → phc_ per project
-              │  encrypt + persist
+              │  status = pending_project
               ▼
-         UI: connection status + reveal instrumentation key
+         POST .../projects/{id}/select  → status = active (dropdown)
+         GET  /api/connection/instrumentation (+ /download)
+         POST /api/connection/validate  → re-check on return
 ```
 
 ### Repo map
@@ -73,7 +91,7 @@ docs/CONNECT_FLOW.md      Deep reference (CIMD, secrets, prod)
 | --- | --- |
 | `tenants` | App tenancy (POC: one demo tenant) |
 | `oauth_states` | One-time CSRF `state` + PKCE `code_verifier` |
-| `posthog_connections` | Org/region/host/status metadata |
+| `posthog_connections` | Org/region/host/status + selected project + validation timestamps |
 | `oauth_credentials` | Encrypted `pha_` + `phr_` |
 | `posthog_projects` | Project rows + encrypted `phc_` |
 
@@ -126,6 +144,7 @@ Copy `.env.example` → `.env`. **Nothing here comes from a PostHog dashboard.**
 | `OAUTH_ISSUER` | No | Fixed PostHog OAuth host (region-agnostic). Keep default unless PostHog docs change. | `https://oauth.posthog.com` |
 | `OAUTH_CLIENT_ID` | No | **Only if** CIMD is hosted off this app. Else omit → `{APP_BASE_URL}/oauth-client`. | unset |
 | `ALLOW_LOCALHOST_REDIRECTS` | No | **You.** `true` only for local DX. **`false` in prod.** | `false` |
+| `ALLOW_DEBUG_REVEAL_KEYS` | No | **You.** `true` only to debug-reveal `phc_`. **`false` for Helix-like UX.** | `false` |
 | `DATABASE_PATH` | No | **You.** SQLite file path (POC). | `./data/poc.db` |
 | `DEFAULT_TENANT_ID` | No | **You invent** for POC single-tenant. Replace with real auth in prod. | `tenant_demo` |
 | `DEFAULT_TENANT_NAME` | No | Label for that demo tenant. | `Demo Tenant` |
@@ -153,18 +172,25 @@ There is **no** PostHog `client_secret` in this design (public CIMD client + PKC
 | --- | --- | --- |
 | GET | `/oauth-client` | CIMD metadata (`client_id`) |
 | GET | `/api/oauth/start` | Begin OAuth |
-| GET | `/oauth/callback` | Code exchange + persist keys |
-| GET | `/api/connection` | Status (masked tokens) — **no auth in POC** |
-| GET | `/api/connection/projects/{id}/instrumentation` | Full `phc_` — **no auth in POC** |
+| GET | `/oauth/callback` | Code exchange + persist keys (`pending_project`) |
+| GET | `/api/connection` | Status — **no auth in POC**; no full keys |
+| POST | `/api/connection/projects/{id}/select` | Select project (dropdown change) → `ready` |
+| DELETE | `/api/connection/selection` | Clear selection |
+| POST | `/api/connection/validate` | Re-validate OAuth + selected project |
+| GET | `/api/connection/instrumentation` | View selected `phc_` + hosts + `.env` body |
+| GET | `/api/connection/instrumentation/download` | Download `posthog-{id}.env` |
+| GET | `/api/connection/projects/{id}/instrumentation` | Same for one project (selected, or debug) |
 | DELETE | `/api/connection` | Wipe local connection — **no auth in POC** |
 
 ## Smoke test after connect
 
 | Check | Expect |
 | --- | --- |
-| `GET /api/connection` | `connected: true`, projects with masked `api_token` |
-| Reveal instrumentation | Full `phc_…` + sdk snippet |
-| DB / summary | Access + refresh credentials present (not returned in plaintext on status) |
+| `GET /api/connection` | `authenticated: true`, `ready: false`, `status: pending_project` |
+| Dropdown / `POST .../select` | `ready: true`, `selected_project_name` set |
+| `GET /api/connection/instrumentation` | JSON with `api_token`, `env_file` |
+| `GET .../instrumentation/download` | `.env` file download |
+| `POST /api/connection/validate` | `valid: true` when still accessible |
 
 ## Porting to production
 
@@ -174,8 +200,8 @@ Full reference: [docs/CONNECT_FLOW.md](docs/CONNECT_FLOW.md).
 - [ ] Stable HTTPS CIMD; `ALLOW_LOCALHOST_REDIRECTS=false`  
 - [ ] Secrets manager / KMS for encryption master key  
 - [ ] Tenant isolation  
+- [ ] Project select/confirm + validate on session resume (spine exists in this POC)  
 - [ ] When adding data-fetch features: use `get_valid_access_token()` with `pha_`/`phr_`  
-- [ ] Instrument customer apps with stored `phc_`  
-- [ ] Refresh serialization + re-auth UX  
-- [ ] Audit when `phc_` is revealed  
+- [ ] Instrument customer apps with stored `phc_` via downloadable config (and/or PR artifact)  
+- [ ] Audit when `phc_` is viewed or downloaded  
 - [ ] Postgres; tighten `OAUTH_SCOPES` in `app/config.py`  

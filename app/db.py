@@ -34,11 +34,15 @@ CREATE TABLE IF NOT EXISTS posthog_connections (
     organization_name TEXT,
     region TEXT NOT NULL,
     api_host TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'active',
+    status TEXT NOT NULL DEFAULT 'pending_project',
     scopes TEXT,
+    selected_project_id INTEGER,
+    selected_project_name TEXT,
+    confirmed_at TEXT,
     connected_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     last_refreshed_at TEXT,
+    last_validated_at TEXT,
     UNIQUE (tenant_id)
 );
 
@@ -73,6 +77,14 @@ CREATE INDEX IF NOT EXISTS idx_projects_connection
     ON posthog_projects(connection_id);
 """
 
+# Columns added after initial POC schema (SQLite has no IF NOT EXISTS for columns).
+_CONNECTION_MIGRATIONS: list[tuple[str, str]] = [
+    ("selected_project_id", "INTEGER"),
+    ("selected_project_name", "TEXT"),
+    ("confirmed_at", "TEXT"),
+    ("last_validated_at", "TEXT"),
+]
+
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -101,10 +113,33 @@ def get_db() -> Iterator[sqlite3.Connection]:
         conn.close()
 
 
+def _migrate(conn: sqlite3.Connection) -> None:
+    cols = {
+        row["name"]
+        for row in conn.execute("PRAGMA table_info(posthog_connections)").fetchall()
+    }
+    for name, col_type in _CONNECTION_MIGRATIONS:
+        if name not in cols:
+            conn.execute(f"ALTER TABLE posthog_connections ADD COLUMN {name} {col_type}")
+    # Pre-select schema: active without selection → pending_project
+    if "selected_project_id" in {
+        row["name"] for row in conn.execute("PRAGMA table_info(posthog_connections)").fetchall()
+    }:
+        conn.execute(
+            """
+            UPDATE posthog_connections
+            SET status = 'pending_project'
+            WHERE selected_project_id IS NULL
+              AND status = 'active'
+            """
+        )
+
+
 def init_db() -> None:
     settings = get_settings()
     with get_db() as conn:
         conn.executescript(SCHEMA)
+        _migrate(conn)
         conn.execute(
             """
             INSERT INTO tenants (id, name, created_at)

@@ -107,7 +107,7 @@ Count two groups: **ours** (product) and **PostHog’s** (external).
 | 2 | `GET` | `/api/oauth/start` | **Yes** | Start OAuth (state + PKCE + redirect) |
 | 3 | `GET` | `/oauth/callback` | **Yes** | Receive `code`, exchange, persist |
 | 4 | `GET` | `/api/connection` | Nice-to-have | UI status (masked secrets) |
-| 5 | `GET` | `/api/connection/projects/{id}/instrumentation` | For SDK key | Reveal `phc_…` for instrumentation |
+| 5 | `GET` | `/api/connection/instrumentation` (+ `/download`) | For SDK key | View / download selected `phc_…` |
 | 6 | `DELETE` | `/api/connection` | Ops | Disconnect / wipe tenant link |
 | — | `GET` | `/`, `/healthz` | Infra | UI + health |
 
@@ -522,6 +522,7 @@ See also [README — Environment variables](../README.md#environment-variables) 
 | `APP_BASE_URL` | Yes | You (public HTTPS origin of this app) | Tunnel URL from cloudflared/ngrok | Stable product HTTPS origin |
 | `TOKEN_ENCRYPTION_KEY` | Yes | **Generate** with Fernet (not PostHog) | Laptop `.env` | Secrets manager |
 | `ALLOW_LOCALHOST_REDIRECTS` | No | You | `true` only if needed for DX | **`false`** |
+| `ALLOW_DEBUG_REVEAL_KEYS` | No | You | `true` only for local key debug | **`false`** |
 | `OAUTH_CLIENT_ID` | No | You, only if CIMD hosted elsewhere | Usually unset (derived from `APP_BASE_URL`) | Set only if CIMD off-app |
 | `OAUTH_ISSUER` | No | PostHog fixed URL | `https://oauth.posthog.com` | Same |
 | `DATABASE_PATH` | No | You | `./data/poc.db` | N/A if Postgres |

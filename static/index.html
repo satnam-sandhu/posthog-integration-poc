@@ -73,13 +73,29 @@
     .status.err { border-color: color-mix(in srgb, var(--err) 50%, var(--border)); color: #fecaca; }
     .meta { color: var(--muted); font-size: 0.85rem; line-height: 1.5; }
     .meta strong { color: var(--text); font-weight: 600; }
-    ul { list-style: none; padding: 0; margin: 0.75rem 0 0; }
-    li {
-      border-top: 1px solid var(--border);
-      padding: 0.75rem 0;
+    label.field {
       display: grid;
-      gap: 0.35rem;
+      gap: 0.4rem;
+      margin: 0.75rem 0 1rem;
+      font-size: 0.85rem;
+      color: var(--muted);
     }
+    select {
+      width: 100%;
+      appearance: none;
+      background: #0c1015;
+      background-image: linear-gradient(45deg, transparent 50%, #9aa8b6 50%),
+        linear-gradient(135deg, #9aa8b6 50%, transparent 50%);
+      background-position: calc(100% - 18px) calc(1em + 2px), calc(100% - 13px) calc(1em + 2px);
+      background-size: 5px 5px, 5px 5px;
+      background-repeat: no-repeat;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.7rem 2.25rem 0.7rem 0.85rem;
+      font: 600 0.95rem var(--sans);
+    }
+    select:focus { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent); }
     code {
       font-family: var(--mono);
       font-size: 0.8rem;
@@ -96,26 +112,52 @@
       border: 1px solid var(--border);
       font: 0.78rem/1.4 var(--mono);
       white-space: pre-wrap;
+      word-break: break-all;
     }
     .hidden { display: none; }
+    .panel {
+      border-top: 1px solid var(--border);
+      padding-top: 1rem;
+      margin-top: 0.25rem;
+    }
+    .panel h2 {
+      margin: 0 0 0.5rem;
+      font-size: 0.95rem;
+    }
   </style>
 </head>
 <body>
   <main>
     <h1>PostHog Connect</h1>
-    <p class="lead">OAuth POC. Authorize → store encrypted keys for instrumentation, future API access, and refresh.</p>
+    <p class="lead">Connect with OAuth, pick a project from the dropdown, then view or download the instrumentation key (<code>phc_</code>).</p>
 
     <div id="banner" class="status hidden"></div>
     <div id="status" class="status">Loading connection…</div>
 
     <div class="row">
       <a class="btn" id="connect" href="/api/oauth/start">Connect PostHog</a>
+      <button class="secondary" id="validate" type="button" disabled>Validate</button>
       <button class="secondary" id="disconnect" type="button" disabled>Disconnect</button>
     </div>
 
     <div id="projects" class="hidden">
-      <div class="meta"><strong>Projects</strong> — reveal instrumentation key (<code>phc_</code>) for SDK init</div>
-      <ul id="project-list"></ul>
+      <label class="field">
+        <span><strong style="color:var(--text)">Project</strong> — changing the dropdown selects it immediately</span>
+        <select id="project-select" disabled>
+          <option value="">Select a project…</option>
+        </select>
+      </label>
+
+      <div id="key-panel" class="panel hidden">
+        <h2>Instrumentation key</h2>
+        <p class="meta">Project API key (<code>phc_</code>) for SDK init. Add the downloaded file to your deployment env.</p>
+        <div class="row">
+          <button type="button" id="view-key">View key</button>
+          <a class="btn secondary" id="download-key" href="/api/connection/instrumentation/download">Download .env</a>
+          <button type="button" class="secondary hidden" id="hide-key">Hide</button>
+        </div>
+        <pre id="key-out" class="hidden"></pre>
+      </div>
     </div>
   </main>
 
@@ -124,13 +166,19 @@
     const banner = document.getElementById("status");
     const flash = document.getElementById("banner");
     const disconnectBtn = document.getElementById("disconnect");
-    const projectList = document.getElementById("project-list");
+    const validateBtn = document.getElementById("validate");
     const projectsWrap = document.getElementById("projects");
+    const projectSelect = document.getElementById("project-select");
+    const keyPanel = document.getElementById("key-panel");
+    const viewKeyBtn = document.getElementById("view-key");
+    const hideKeyBtn = document.getElementById("hide-key");
+    const keyOut = document.getElementById("key-out");
+    const downloadKey = document.getElementById("download-key");
 
     if (params.get("connected")) {
       flash.textContent = params.get("warn") === "no_projects"
-        ? "Connected, but no projects/api_token synced. Check scopes and region (see /api/connection warning)."
-        : "Connected. Access, refresh, and project API keys stored encrypted.";
+        ? "Authenticated, but no projects/api_token synced. Check scopes and region."
+        : "Authenticated. Choose a project from the dropdown.";
       flash.className = params.get("warn") === "no_projects" ? "status err" : "status ok";
       flash.classList.remove("hidden");
       history.replaceState({}, "", "/");
@@ -149,79 +197,127 @@
       return node;
     }
 
+    function hideKey() {
+      keyOut.classList.add("hidden");
+      keyOut.textContent = "";
+      hideKeyBtn.classList.add("hidden");
+      viewKeyBtn.classList.remove("hidden");
+    }
+
     async function load() {
+      hideKey();
       const res = await fetch("/api/connection");
       const data = await res.json();
-      if (!data.connected) {
+      if (!data.authenticated) {
         banner.textContent = "Not connected.";
         banner.className = "status";
         disconnectBtn.disabled = true;
+        validateBtn.disabled = true;
         projectsWrap.classList.add("hidden");
         return;
       }
       const c = data.connection;
-      banner.className = data.warning ? "status err" : "status ok";
+      const ready = !!data.ready;
+      banner.className = data.warning && !ready ? "status err" : "status ok";
       banner.replaceChildren();
       const title = el("div");
       title.append(
-        el("strong", "Connected"),
-        document.createTextNode(` · ${(c.region || "").toUpperCase()} · ${c.api_host || ""}`)
+        el("strong", ready ? "Ready" : "Authenticated"),
+        document.createTextNode(` · ${c.status} · ${(c.region || "").toUpperCase()} · ${c.api_host || ""}`)
       );
       banner.appendChild(title);
       const meta = el("div", null, "meta");
-      meta.textContent = [
+      const bits = [
         c.posthog_user_email || "user unknown",
         "org " + (c.organization_name || c.organization_id || "n/a"),
-        "scopes " + (c.scopes || ""),
-      ].join(" · ");
+      ];
+      if (c.selected_project_name) bits.push("project " + c.selected_project_name);
+      meta.textContent = bits.join(" · ");
       banner.appendChild(meta);
-      if (data.warning) {
-        banner.appendChild(el("div", data.warning, "meta"));
-      }
+      if (data.warning) banner.appendChild(el("div", data.warning, "meta"));
+
       disconnectBtn.disabled = false;
+      validateBtn.disabled = false;
       projectsWrap.classList.remove("hidden");
-      projectList.replaceChildren();
-      (data.projects || []).forEach((p) => {
-        const li = document.createElement("li");
-        const head = el("div");
-        head.append(el("strong", p.name || "Project"), document.createTextNode(" "));
-        head.appendChild(el("span", "#" + p.project_id, "meta"));
-        li.appendChild(head);
-        li.appendChild(el("div", "api_token " + (p.api_token_masked || ""), "meta"));
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.dataset.id = p.id;
-        btn.textContent = "Reveal instrumentation key";
-        li.appendChild(btn);
-        const pre = document.createElement("pre");
-        pre.className = "hidden";
-        pre.dataset.out = p.id;
-        li.appendChild(pre);
-        projectList.appendChild(li);
+
+      const projects = data.projects || [];
+      projectSelect.replaceChildren();
+      const placeholder = document.createElement("option");
+      placeholder.value = "";
+      placeholder.textContent = projects.length ? "Select a project…" : "No projects available";
+      projectSelect.appendChild(placeholder);
+      projects.forEach((p) => {
+        const opt = document.createElement("option");
+        opt.value = p.id;
+        opt.textContent = `${p.name || "Project"} (#${p.project_id})`;
+        if (p.selected) opt.selected = true;
+        projectSelect.appendChild(opt);
       });
+      projectSelect.disabled = projects.length === 0;
+
+      if (ready) {
+        keyPanel.classList.remove("hidden");
+        downloadKey.href = "/api/connection/instrumentation/download";
+      } else {
+        keyPanel.classList.add("hidden");
+      }
     }
 
-    projectList.addEventListener("click", async (e) => {
-      const btn = e.target.closest("button[data-id]");
-      if (!btn) return;
-      const id = btn.getAttribute("data-id");
-      const out = projectList.querySelector(`pre[data-out="${id}"]`);
-      const res = await fetch(`/api/connection/projects/${id}/instrumentation`);
+    projectSelect.addEventListener("change", async () => {
+      const id = projectSelect.value;
+      if (!id) return;
+      projectSelect.disabled = true;
+      const res = await fetch(`/api/connection/projects/${id}/select`, { method: "POST" });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        flash.textContent = err.detail || "Failed to select project";
+        flash.className = "status err";
+        flash.classList.remove("hidden");
+      }
+      await load();
+    });
+
+    viewKeyBtn.addEventListener("click", async () => {
+      const res = await fetch("/api/connection/instrumentation");
       const data = await res.json();
       if (!res.ok) {
-        out.textContent = JSON.stringify(data, null, 2);
+        keyOut.textContent = JSON.stringify(data, null, 2);
       } else {
-        out.textContent = JSON.stringify({
-          api_token: data.api_token,
-          api_host: data.api_host,
-          sdk: data.sdk_snippet.js,
-        }, null, 2);
+        keyOut.textContent = [
+          "Project: " + data.name + " (#" + data.project_id + ")",
+          "api_token (phc_): " + data.api_token,
+          "ingest_host: " + data.ingest_host,
+          "api_host: " + data.api_host,
+          "",
+          "SDK:",
+          data.sdk_snippet.js,
+          "",
+          ".env file contents:",
+          data.env_file.trim(),
+        ].join("\n");
       }
-      out.classList.remove("hidden");
+      keyOut.classList.remove("hidden");
+      hideKeyBtn.classList.remove("hidden");
+      viewKeyBtn.classList.add("hidden");
+    });
+
+    hideKeyBtn.addEventListener("click", hideKey);
+
+    validateBtn.addEventListener("click", async () => {
+      validateBtn.disabled = true;
+      const res = await fetch("/api/connection/validate", { method: "POST" });
+      const data = await res.json();
+      flash.textContent = data.valid
+        ? "Connection still valid for " + (data.summary?.connection?.selected_project_name || "selected project")
+        : "Validation failed: " + (data.reason || "unknown");
+      flash.className = data.valid ? "status ok" : "status err";
+      flash.classList.remove("hidden");
+      await load();
     });
 
     disconnectBtn.addEventListener("click", async () => {
       await fetch("/api/connection", { method: "DELETE" });
+      flash.classList.add("hidden");
       await load();
     });
 

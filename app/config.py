@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     oauth_issuer: str = "https://oauth.posthog.com"
     # Only for local DX. Never enable on a public production host.
     allow_localhost_redirects: bool = False
+    # Helix ticket: PM never sees keys. Enable only for local debugging.
+    allow_debug_reveal_keys: bool = False
     database_path: str = "./data/poc.db"
     default_tenant_id: str = "tenant_demo"
     default_tenant_name: str = "Demo Tenant"

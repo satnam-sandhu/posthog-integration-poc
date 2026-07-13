@@ -178,8 +178,12 @@ def _persist_connection(
                     organization_name = ?,
                     region = ?,
                     api_host = ?,
-                    status = 'active',
+                    status = ?,
                     scopes = ?,
+                    selected_project_id = NULL,
+                    selected_project_name = NULL,
+                    confirmed_at = NULL,
+                    last_validated_at = NULL,
                     updated_at = ?,
                     last_refreshed_at = ?
                 WHERE id = ?
@@ -191,6 +195,7 @@ def _persist_connection(
                     org.get("name"),
                     region,
                     api_host,
+                    "pending_project" if projects else "pending_key",
                     scopes,
                     now,
                     now,
@@ -205,7 +210,7 @@ def _persist_connection(
                     id, tenant_id, posthog_user_uuid, posthog_user_email,
                     organization_id, organization_name, region, api_host,
                     status, scopes, connected_at, updated_at, last_refreshed_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     connection_id,
@@ -216,6 +221,7 @@ def _persist_connection(
                     org.get("name"),
                     region,
                     api_host,
+                    "pending_project" if projects else "pending_key",
                     scopes,
                     now,
                     now,
@@ -248,7 +254,7 @@ def _persist_connection(
             ),
         )
 
-        for index, project in enumerate(projects):
+        for project in projects:
             api_token = project.get("api_token")
             if not api_token:
                 continue
@@ -266,7 +272,7 @@ def _persist_connection(
                     project.get("uuid"),
                     project.get("name") or f"Project {project['id']}",
                     encrypt_str(api_token),
-                    1 if index == 0 else 0,
+                    0,
                     now,
                     now,
                 ),
@@ -286,6 +292,7 @@ def _extract_organization(userinfo: dict[str, Any], projects: list[dict[str, Any
 
 
 def get_connection_summary(tenant_id: str) -> dict[str, Any]:
+    settings = get_settings()
     with get_db() as conn:
         connection = row_to_dict(
             conn.execute(
@@ -294,47 +301,61 @@ def get_connection_summary(tenant_id: str) -> dict[str, Any]:
             ).fetchone()
         )
         if not connection:
-            return {"connected": False, "tenant_id": tenant_id}
+            return {
+                "authenticated": False,
+                "ready": False,
+                "tenant_id": tenant_id,
+                "debug_reveal_enabled": settings.allow_debug_reveal_keys,
+            }
 
         projects = [
             dict(row)
             for row in conn.execute(
                 """
-                SELECT id, project_id, project_uuid, name, api_token_enc, is_primary
+                SELECT id, project_id, project_uuid, name, is_primary, api_token_enc
                 FROM posthog_projects
                 WHERE connection_id = ?
-                ORDER BY is_primary DESC, name ASC
+                ORDER BY name ASC
                 """,
                 (connection["id"],),
             ).fetchall()
         ]
 
+    selected_id = connection.get("selected_project_id")
     public_projects = []
     for project in projects:
-        token = decrypt_str(project["api_token_enc"])
-        public_projects.append(
-            {
-                "id": project["id"],
-                "project_id": project["project_id"],
-                "project_uuid": project["project_uuid"],
-                "name": project["name"],
-                "is_primary": bool(project["is_primary"]),
-                "api_token_masked": mask_secret(token),
-                "api_token_prefix": token[:4] if token else None,
-            }
-        )
+        item = {
+            "id": project["id"],
+            "project_id": project["project_id"],
+            "project_uuid": project["project_uuid"],
+            "name": project["name"],
+            "selected": selected_id is not None and int(project["project_id"]) == int(selected_id),
+        }
+        if settings.allow_debug_reveal_keys:
+            item["api_token_masked"] = mask_secret(decrypt_str(project["api_token_enc"]))
+        public_projects.append(item)
 
     warning = None
     if not public_projects:
         warning = (
-            "Connected but no projects with api_token were synced. "
+            "Authenticated but no projects with api_token were synced. "
             "Check OAuth scopes (project:read), org selection, and api_host region."
         )
+    elif connection["status"] == "pending_project" or (
+        connection.get("selected_project_id") is None and connection["status"] == "active"
+    ):
+        warning = "Select a PostHog project before instrumentation can proceed."
+
+    ready = connection["status"] == "active" and selected_id is not None
 
     return {
-        "connected": connection["status"] == "active",
+        "authenticated": True,
+        "ready": ready,
+        # Back-compat for older UI checks
+        "connected": True,
         "tenant_id": tenant_id,
         "warning": warning,
+        "debug_reveal_enabled": settings.allow_debug_reveal_keys,
         "connection": {
             "id": connection["id"],
             "status": connection["status"],
@@ -344,19 +365,104 @@ def get_connection_summary(tenant_id: str) -> dict[str, Any]:
             "organization_name": connection["organization_name"],
             "posthog_user_email": connection["posthog_user_email"],
             "scopes": connection["scopes"],
+            "selected_project_id": connection.get("selected_project_id"),
+            "selected_project_name": connection.get("selected_project_name"),
+            "confirmed_at": connection.get("confirmed_at"),
             "connected_at": connection["connected_at"],
             "updated_at": connection["updated_at"],
             "last_refreshed_at": connection["last_refreshed_at"],
+            "last_validated_at": connection.get("last_validated_at"),
         },
         "projects": public_projects,
     }
 
 
-def get_project_instrumentation(tenant_id: str, project_row_id: str) -> dict[str, Any]:
+def select_project(tenant_id: str, project_row_id: str) -> dict[str, Any]:
+    """Explicit project confirmation (Helix ticket: require confirm before ready)."""
+    now = utc_now()
     with get_db() as conn:
         row = conn.execute(
             """
-            SELECT p.*, c.api_host, c.region, c.status, c.tenant_id
+            SELECT p.*, c.id AS connection_id, c.tenant_id, c.status
+            FROM posthog_projects p
+            JOIN posthog_connections c ON c.id = p.connection_id
+            WHERE p.id = ? AND c.tenant_id = ?
+            """,
+            (project_row_id, tenant_id),
+        ).fetchone()
+        if row is None:
+            raise LookupError("Project not found")
+        data = dict(row)
+        if data["status"] in {"invalid", "needs_reauth"}:
+            raise ValueError("Connection is not usable; reconnect PostHog first")
+
+        conn.execute(
+            "UPDATE posthog_projects SET is_primary = 0 WHERE connection_id = ?",
+            (data["connection_id"],),
+        )
+        conn.execute(
+            "UPDATE posthog_projects SET is_primary = 1, updated_at = ? WHERE id = ?",
+            (now, project_row_id),
+        )
+        conn.execute(
+            """
+            UPDATE posthog_connections
+            SET selected_project_id = ?,
+                selected_project_name = ?,
+                confirmed_at = ?,
+                status = 'active',
+                updated_at = ?
+            WHERE id = ?
+            """,
+            (
+                int(data["project_id"]),
+                data["name"],
+                now,
+                now,
+                data["connection_id"],
+            ),
+        )
+    return get_connection_summary(tenant_id)
+
+
+def clear_project_selection(tenant_id: str) -> dict[str, Any]:
+    """Clear confirmed project (wrong-project scenario) without wiping OAuth."""
+    now = utc_now()
+    with get_db() as conn:
+        connection = conn.execute(
+            "SELECT id, status FROM posthog_connections WHERE tenant_id = ?",
+            (tenant_id,),
+        ).fetchone()
+        if connection is None:
+            raise LookupError("No PostHog connection")
+        if connection["status"] in {"invalid", "needs_reauth"}:
+            raise ValueError("Connection is not usable; reconnect PostHog first")
+        conn.execute(
+            "UPDATE posthog_projects SET is_primary = 0 WHERE connection_id = ?",
+            (connection["id"],),
+        )
+        conn.execute(
+            """
+            UPDATE posthog_connections
+            SET selected_project_id = NULL,
+                selected_project_name = NULL,
+                confirmed_at = NULL,
+                status = 'pending_project',
+                updated_at = ?
+            WHERE id = ?
+            """,
+            (now, connection["id"]),
+        )
+    return get_connection_summary(tenant_id)
+
+
+def get_project_instrumentation(tenant_id: str, project_row_id: str) -> dict[str, Any]:
+    """Return phc_ + host for view/download. Selected project always allowed; others need debug flag."""
+    with get_db() as conn:
+        row = conn.execute(
+            """
+            SELECT p.*, c.api_host, c.region, c.status, c.tenant_id,
+                   c.selected_project_id
             FROM posthog_projects p
             JOIN posthog_connections c ON c.id = p.connection_id
             WHERE p.id = ? AND c.tenant_id = ?
@@ -366,21 +472,143 @@ def get_project_instrumentation(tenant_id: str, project_row_id: str) -> dict[str
     if row is None:
         raise LookupError("Project not found")
     data = dict(row)
-    if data["status"] != "active":
-        raise ValueError("Connection is not active")
+    if data["status"] not in {"active", "pending_project"}:
+        raise ValueError("Connection is not usable")
+    is_selected = (
+        data.get("selected_project_id") is not None
+        and int(data["project_id"]) == int(data["selected_project_id"])
+    )
+    if not is_selected and not get_settings().allow_debug_reveal_keys:
+        raise PermissionError(
+            "Select this project first, or set ALLOW_DEBUG_REVEAL_KEYS=true for debug access."
+        )
     token = decrypt_str(data["api_token_enc"])
+    ingest_host = f"https://{('eu' if data['region'] == 'eu' else 'us')}.i.posthog.com"
     return {
         "project_id": data["project_id"],
         "name": data["name"],
         "api_token": token,
         "api_host": data["api_host"],
+        "ingest_host": ingest_host,
         "region": data["region"],
+        "env_file": (
+            f"POSTHOG_PROJECT_API_KEY={token}\n"
+            f"POSTHOG_HOST={ingest_host}\n"
+            f"POSTHOG_PROJECT_ID={data['project_id']}\n"
+        ),
         "sdk_snippet": {
             "js": (
-                f"posthog.init('{token}', {{ api_host: "
-                f"'https://{('eu' if data['region'] == 'eu' else 'us')}.i.posthog.com' }})"
+                f"posthog.init('{token}', {{ api_host: '{ingest_host}' }})"
             )
         },
+    }
+
+
+def get_selected_instrumentation(tenant_id: str) -> dict[str, Any]:
+    with get_db() as conn:
+        row = conn.execute(
+            """
+            SELECT p.id
+            FROM posthog_projects p
+            JOIN posthog_connections c ON c.id = p.connection_id
+            WHERE c.tenant_id = ?
+              AND c.selected_project_id IS NOT NULL
+              AND p.project_id = c.selected_project_id
+            """,
+            (tenant_id,),
+        ).fetchone()
+    if row is None:
+        raise LookupError("No project selected")
+    return get_project_instrumentation(tenant_id, row["id"])
+
+
+async def validate_connection(tenant_id: str) -> dict[str, Any]:
+    """Re-validate stored connection (Helix returning-user scenarios)."""
+    now = utc_now()
+    try:
+        access_token, connection = await get_valid_access_token(tenant_id)
+    except LookupError:
+        return {
+            "valid": False,
+            "reason": "no_connection",
+            "summary": get_connection_summary(tenant_id),
+        }
+    except ph.PostHogOAuthError as exc:
+        with get_db() as conn:
+            row = conn.execute(
+                "SELECT id FROM posthog_connections WHERE tenant_id = ?",
+                (tenant_id,),
+            ).fetchone()
+            if row:
+                conn.execute(
+                    """
+                    UPDATE posthog_connections
+                    SET status = 'needs_reauth', updated_at = ?
+                    WHERE id = ?
+                    """,
+                    (now, row["id"]),
+                )
+        return {
+            "valid": False,
+            "reason": "reauth_required",
+            "detail": str(exc),
+            "summary": get_connection_summary(tenant_id),
+        }
+
+    selected_id = connection.get("selected_project_id")
+    if not selected_id:
+        with get_db() as conn:
+            conn.execute(
+                """
+                UPDATE posthog_connections
+                SET status = 'pending_project', updated_at = ?, last_validated_at = ?
+                WHERE id = ?
+                """,
+                (now, now, connection["id"]),
+            )
+        return {
+            "valid": False,
+            "reason": "project_not_selected",
+            "summary": get_connection_summary(tenant_id),
+        }
+
+    try:
+        await ph.api_get(
+            api_host=connection["api_host"],
+            path=f"/api/projects/{selected_id}/",
+            access_token=access_token,
+        )
+    except ph.PostHogOAuthError as exc:
+        status = "needs_reauth" if (exc.status_code or 0) in {401, 403} else "invalid"
+        with get_db() as conn:
+            conn.execute(
+                """
+                UPDATE posthog_connections
+                SET status = ?, updated_at = ?, last_validated_at = ?
+                WHERE id = ?
+                """,
+                (status, now, now, connection["id"]),
+            )
+        return {
+            "valid": False,
+            "reason": status,
+            "detail": str(exc),
+            "summary": get_connection_summary(tenant_id),
+        }
+
+    with get_db() as conn:
+        conn.execute(
+            """
+            UPDATE posthog_connections
+            SET status = 'active', updated_at = ?, last_validated_at = ?
+            WHERE id = ?
+            """,
+            (now, now, connection["id"]),
+        )
+    return {
+        "valid": True,
+        "reason": "ok",
+        "summary": get_connection_summary(tenant_id),
     }
 
 
@@ -388,13 +616,12 @@ async def get_valid_access_token(tenant_id: str) -> tuple[str, dict[str, Any]]:
     """Return a usable pha_ access token, refreshing via phr_ when expired.
 
     Kept for porting: future product code that fetches PostHog data should call
-    this instead of reading ciphertext directly. This POC does not call PostHog
-    product APIs beyond OAuth + project sync.
+    this instead of reading ciphertext directly.
     """
     with get_db() as conn:
         connection = row_to_dict(
             conn.execute(
-                "SELECT * FROM posthog_connections WHERE tenant_id = ? AND status = 'active'",
+                "SELECT * FROM posthog_connections WHERE tenant_id = ?",
                 (tenant_id,),
             ).fetchone()
         )
@@ -447,6 +674,7 @@ async def get_valid_access_token(tenant_id: str) -> tuple[str, dict[str, Any]]:
             """,
             (now, now, connection["id"]),
         )
+    connection["last_refreshed_at"] = now
     return new_access, connection
 
 
