@@ -1,6 +1,6 @@
 # PostHog Connect — flow, APIs, CIMD, local & prod
 
-> **Handoff entrypoint:** [HANDOFF.md](HANDOFF.md) (read first). This file is the deep reference.
+> **Start at the repo [README.md](../README.md).** This file is the deep reference.
 
 This POC connects a tenant to PostHog with **OAuth 2.0 Authorization Code + PKCE**. There is no PostHog “app registration form” for the recommended path: identity comes from a **CIMD** document you host.
 
@@ -146,7 +146,7 @@ Userinfo optional. Refresh + product API calls happen in **your future features*
 | Refresh token | `phr_…` | `oauth_credentials` (encrypted) | Mint new access tokens |
 | Project API key | `phc_…` | `posthog_projects` (encrypted) | SDK / event capture instrumentation |
 
-Not one key for everything — see [HANDOFF cheat sheet](HANDOFF.md#credentials-cheat-sheet).
+Not one key for everything — see [README credentials cheat sheet](../README.md#credentials-cheat-sheet).
 
 ---
 
@@ -515,7 +515,7 @@ Static infrastructure keys → **secrets manager / KMS**.
 
 ## Quick reference — env vars
 
-See also [HANDOFF — Environment variables](HANDOFF.md#environment-variables) for “where to get each value.”
+See also [README — Environment variables](../README.md#environment-variables) for “where to get each value.”
 
 | Var | Required | Source | Local | Prod |
 | --- | --- | --- | --- | --- |

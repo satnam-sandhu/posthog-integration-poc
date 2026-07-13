@@ -1,20 +1,36 @@
 # PostHog Connect POC
 
-> **Start here for handoff:** [docs/HANDOFF.md](docs/HANDOFF.md)  
-> Deep dive (CIMD, APIs, local/prod, secrets): [docs/CONNECT_FLOW.md](docs/CONNECT_FLOW.md)  
-> PostHog docs: [OAuth integration](https://posthog.com/docs/api/oauth)
+OAuth-connect to PostHog and **store the credentials** you will need later. This app does **not** fetch product analytics data (insights/queries).
 
-**POC scope:** OAuth connect + securely store every credential needed later — **not** fetching product data from PostHog in this app.
+Deep dive (CIMD, APIs, local vs prod, secrets): [docs/CONNECT_FLOW.md](docs/CONNECT_FLOW.md)  
+PostHog: [OAuth integration](https://posthog.com/docs/api/oauth)
+
+## POC scope (in / out)
+
+| In scope | Out of scope |
+| --- | --- |
+| OAuth authorize + callback (CIMD + PKCE) | Calling PostHog to fetch insights/events/dashboards |
+| Store `pha_` (API access) | Building product analytics UI |
+| Store `phr_` (refresh) | Showing live PostHog data in this app |
+| Store `phc_` (instrumentation) per project | Multi-tenant auth (demo tenant only) |
+| Reveal masked/full keys for testing | Production hardening (see gaps below) |
+
+**Why store API tokens if we don’t fetch data here?**  
+So the production app can later: instrument with `phc_`, call REST with `pha_`, renew with `phr_` — without inventing a second connect flow.
 
 | Stored | Used later for |
 | --- | --- |
-| `pha_` access | Call PostHog REST APIs (fetch insights/query/etc.) |
+| `pha_` access | Call PostHog REST APIs |
 | `phr_` refresh | Renew `pha_` without asking the user again |
 | `phc_` project API key | Instrument apps / capture events (SDK) |
 
-Minimal UI + FastAPI: **OAuth 2.0 Authorization Code + PKCE** (CIMD), encrypted SQLite, project sync for `phc_`.
+## What this POC proves
 
-**POC only:** connection APIs have **no login**. A public tunnel can expose project API keys.
+1. User clicks **Connect PostHog** → OAuth consent.  
+2. Callback stores encrypted **`pha_` + `phr_`**.  
+3. App syncs projects → stores encrypted **`phc_`**.  
+4. UI shows connection + can reveal instrumentation key.  
+5. Code includes `get_valid_access_token()` (refresh-as-needed) for **future** API clients — unused by a “fetch data” UI here.
 
 ## Architecture
 
@@ -34,7 +50,22 @@ Browser ──► GET /api/oauth/start
          UI: connection status + reveal instrumentation key
 ```
 
-Refresh helper (`get_valid_access_token`) lives in code for porting; this POC does **not** call PostHog product APIs after connect.
+### Repo map
+
+```
+app/
+  main.py                 FastAPI entry
+  config.py               Settings (.env) + hardcoded OAUTH_SCOPES
+  db.py                   SQLite schema + init
+  crypto.py               Encrypt/decrypt at rest
+  oauth_pkce.py           PKCE helpers
+  routers/oauth.py        CIMD + start + callback
+  routers/connection.py   Status / reveal key / disconnect
+  services/posthog_oauth.py   OAuth + project HTTP
+  services/connections.py     Orchestration + persistence + refresh helper
+static/index.html         Minimal UI
+docs/CONNECT_FLOW.md      Deep reference (CIMD, secrets, prod)
+```
 
 ### Tables (SQLite)
 
@@ -46,28 +77,75 @@ Refresh helper (`get_valid_access_token`) lives in code for porting; this POC do
 | `oauth_credentials` | Encrypted `pha_` + `phr_` |
 | `posthog_projects` | Project rows + encrypted `phc_` |
 
-## Setup
+## Critical: POC limitations
+
+| # | Limitation | Porting action |
+| --- | --- | --- |
+| 1 | **No AuthN/AuthZ** on connection / instrumentation APIs | Real session; tenant scope; audit reveals |
+| 2 | Tunnel URL is public | Don’t leave connected overnight on a shared tunnel |
+| 3 | Single `DEFAULT_TENANT_ID` | Real tenant/workspace from your auth |
+| 4 | Disconnect = local delete only | Revoke at PostHog if available; re-auth UX |
+| 5 | No refresh lock / `needs_reauth` | Serialize refresh; handle `invalid_grant` |
+| 6 | Fernet key in `.env` | Secrets manager → KMS |
+| 7 | SQLite | Postgres |
+| 8 | Run from repo root | Package `static/` if you install as a wheel |
+
+**POC only:** connection APIs have **no login**. A public tunnel can expose project API keys.
+
+Secrets design: [docs/CONNECT_FLOW.md — secrets](docs/CONNECT_FLOW.md#handling--storing-secrets-in-production).
+
+## Setup / local run
 
 ```bash
 uv sync
 cp .env.example .env
 uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
-# paste into TOKEN_ENCRYPTION_KEY in .env
+# paste into TOKEN_ENCRYPTION_KEY
+
+uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+cloudflared tunnel --url http://127.0.0.1:8000
 ```
 
-Every env var (required vs optional, where it comes from): [docs/HANDOFF.md — Environment variables](docs/HANDOFF.md#environment-variables). Also annotated in `.env.example`.
+1. Set `APP_BASE_URL=https://….trycloudflare.com` (no trailing slash)  
+2. **Restart uvicorn** after `.env` edits  
+3. Open the **tunnel** URL → **Connect PostHog**  
+4. `curl -sS "$APP_BASE_URL/oauth-client" | uv run python -m json.tool`
 
-### Local OAuth (CIMD requires public HTTPS)
+`ALLOW_LOCALHOST_REDIRECTS=true` only for local DX. **`false` in prod.**
 
-1. Terminal A: `uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000`
-2. Terminal B: `cloudflared tunnel --url http://127.0.0.1:8000`
-3. Set `APP_BASE_URL=https://YOUR-TUNNEL.trycloudflare.com` (no trailing slash)
-4. **Restart uvicorn** after any `.env` change
-5. Open the **tunnel** URL → **Connect PostHog**
+`client_id` in the CIMD JSON must equal `$APP_BASE_URL/oauth-client`.
 
-```bash
-curl -sS "$APP_BASE_URL/oauth-client" | uv run python -m json.tool
-```
+## Environment variables
+
+Copy `.env.example` → `.env`. **Nothing here comes from a PostHog dashboard.** There is no PostHog `client_secret` to paste.
+
+| Variable | Required? | Where it comes from | Example / default |
+| --- | --- | --- | --- |
+| `APP_BASE_URL` | **Yes** | **You.** Public HTTPS origin of this app. Local: Cloudflare/ngrok tunnel URL. Prod: your real domain. No trailing slash. | `https://abc.trycloudflare.com` |
+| `TOKEN_ENCRYPTION_KEY` | **Yes** | **You generate** (not from PostHog). Fernet key for encrypting stored tokens. | see command above |
+| `OAUTH_ISSUER` | No | Fixed PostHog OAuth host (region-agnostic). Keep default unless PostHog docs change. | `https://oauth.posthog.com` |
+| `OAUTH_CLIENT_ID` | No | **Only if** CIMD is hosted off this app. Else omit → `{APP_BASE_URL}/oauth-client`. | unset |
+| `ALLOW_LOCALHOST_REDIRECTS` | No | **You.** `true` only for local DX. **`false` in prod.** | `false` |
+| `DATABASE_PATH` | No | **You.** SQLite file path (POC). | `./data/poc.db` |
+| `DEFAULT_TENANT_ID` | No | **You invent** for POC single-tenant. Replace with real auth in prod. | `tenant_demo` |
+| `DEFAULT_TENANT_NAME` | No | Label for that demo tenant. | `Demo Tenant` |
+
+**Not in `.env` (hardcoded in `app/config.py`):** `OAUTH_SCOPES`, `OAUTH_REQUIRED_ACCESS_LEVEL`. Change in code when product needs differ.
+
+Losing `TOKEN_ENCRYPTION_KEY` → cannot decrypt existing DB rows. Restart uvicorn after any `.env` change.
+
+More local/prod detail: [docs/CONNECT_FLOW.md — env vars](docs/CONNECT_FLOW.md#quick-reference--env-vars).
+
+## Credentials cheat sheet
+
+| Key | Prefix | Store | Later use |
+| --- | --- | --- | --- |
+| Access | `pha_` | `oauth_credentials.access_token_enc` | Fetch data via PostHog REST |
+| Refresh | `phr_` | `oauth_credentials.refresh_token_enc` | Renew access |
+| Project API | `phc_` | `posthog_projects.api_token_enc` | SDK instrumentation |
+
+There is **no** PostHog `client_secret` in this design (public CIMD client + PKCE).  
+**Fernet key** = your encryption key for those blobs — not from PostHog.
 
 ## API surface
 
@@ -80,13 +158,24 @@ curl -sS "$APP_BASE_URL/oauth-client" | uv run python -m json.tool
 | GET | `/api/connection/projects/{id}/instrumentation` | Full `phc_` — **no auth in POC** |
 | DELETE | `/api/connection` | Wipe local connection — **no auth in POC** |
 
+## Smoke test after connect
+
+| Check | Expect |
+| --- | --- |
+| `GET /api/connection` | `connected: true`, projects with masked `api_token` |
+| Reveal instrumentation | Full `phc_…` + sdk snippet |
+| DB / summary | Access + refresh credentials present (not returned in plaintext on status) |
+
 ## Porting to production
 
-See [docs/HANDOFF.md](docs/HANDOFF.md) and [docs/CONNECT_FLOW.md](docs/CONNECT_FLOW.md).
+Full reference: [docs/CONNECT_FLOW.md](docs/CONNECT_FLOW.md).
 
-- Real auth + tenant scoping  
-- Stable HTTPS CIMD; `ALLOW_LOCALHOST_REDIRECTS=false`  
-- Secrets manager / KMS; ciphertext in DB  
-- Use stored `pha_`/`phr_` when you add “fetch PostHog data” features  
-- Use stored `phc_` for SDK instrumentation  
-- Audit + rate-limit key reveal  
+- [ ] Auth on every credential endpoint  
+- [ ] Stable HTTPS CIMD; `ALLOW_LOCALHOST_REDIRECTS=false`  
+- [ ] Secrets manager / KMS for encryption master key  
+- [ ] Tenant isolation  
+- [ ] When adding data-fetch features: use `get_valid_access_token()` with `pha_`/`phr_`  
+- [ ] Instrument customer apps with stored `phc_`  
+- [ ] Refresh serialization + re-auth UX  
+- [ ] Audit when `phc_` is revealed  
+- [ ] Postgres; tighten `OAUTH_SCOPES` in `app/config.py`  
