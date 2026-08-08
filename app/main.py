@@ -40,3 +40,21 @@ async def index():
 @app.get("/healthz")
 async def healthz():
     return {"ok": True}
+
+
+def main() -> None:
+    import os
+
+    import uvicorn
+
+    # Passing the app object (not an import string) keeps this a single process:
+    # no reloader parent and no spawned worker, so Ctrl+C shuts everything down.
+    uvicorn.run(
+        app,
+        host=os.environ.get("HOST", "127.0.0.1"),
+        port=int(os.environ.get("PORT", "8000")),
+    )
+
+
+if __name__ == "__main__":
+    main()
