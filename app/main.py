@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import get_settings
 from app.db import init_db
-from app.routers import connection, oauth
+from app.routers import connection, explore, oauth
 
 
 @asynccontextmanager
@@ -27,6 +27,7 @@ app = FastAPI(
 
 app.include_router(oauth.router)
 app.include_router(connection.router)
+app.include_router(explore.router)
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
@@ -35,6 +36,11 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 @app.get("/")
 async def index():
     return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/dashboard")
+async def dashboard():
+    return FileResponse(STATIC_DIR / "dashboard.html")
 
 
 @app.get("/healthz")

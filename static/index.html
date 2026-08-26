@@ -129,13 +129,14 @@
 <body>
   <main>
     <h1>PostHog Connect</h1>
-    <p class="lead">Connect with OAuth, pick a project from the dropdown, then view or download the instrumentation key (<code>phc_</code>).</p>
+    <p class="lead">Connect with OAuth, pick a project from the dropdown, then open the dashboard to browse live PostHog data — or view/download the instrumentation key (<code>phc_</code>).</p>
 
     <div id="banner" class="status hidden"></div>
     <div id="status" class="status">Loading connection…</div>
 
     <div class="row">
       <a class="btn" id="connect" href="/api/oauth/start">Connect PostHog</a>
+      <a class="btn secondary" id="dashboard-link" href="/dashboard">Dashboard</a>
       <button class="secondary" id="validate" type="button" disabled>Validate</button>
       <button class="secondary" id="disconnect" type="button" disabled>Disconnect</button>
     </div>

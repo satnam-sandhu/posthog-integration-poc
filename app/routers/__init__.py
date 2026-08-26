@@ -1,3 +1,3 @@
-from app.routers import connection, oauth
+from app.routers import connection, explore, oauth
 
-__all__ = ["connection", "oauth"]
+__all__ = ["connection", "explore", "oauth"]

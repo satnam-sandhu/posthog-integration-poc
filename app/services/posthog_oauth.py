@@ -102,21 +102,27 @@ async def api_get(
     path: str,
     access_token: str,
     settings: Settings | None = None,
+    params: dict[str, Any] | None = None,
+    client: httpx.AsyncClient | None = None,
 ) -> Any:
     settings = settings or get_settings()
     url = f"{api_host.rstrip('/')}{path}"
-    async with httpx.AsyncClient(timeout=settings.http_timeout_seconds) as client:
-        response = await client.get(
-            url,
-            headers={"Authorization": f"Bearer {access_token}", "Accept": "application/json"},
-        )
-    if response.status_code >= 400:
-        raise PostHogOAuthError(
-            f"API GET {path} failed",
-            status_code=response.status_code,
-            payload=_safe_json(response),
-        )
-    return response.json()
+    headers = {"Authorization": f"Bearer {access_token}", "Accept": "application/json"}
+
+    async def _do(http: httpx.AsyncClient) -> Any:
+        response = await http.get(url, headers=headers, params=params)
+        if response.status_code >= 400:
+            raise PostHogOAuthError(
+                f"API GET {path} failed",
+                status_code=response.status_code,
+                payload=_safe_json(response),
+            )
+        return response.json()
+
+    if client is not None:
+        return await _do(client)
+    async with httpx.AsyncClient(timeout=settings.http_timeout_seconds) as own:
+        return await _do(own)
 
 
 async def api_post(
@@ -126,26 +132,30 @@ async def api_post(
     access_token: str,
     json_body: dict[str, Any],
     settings: Settings | None = None,
+    client: httpx.AsyncClient | None = None,
 ) -> Any:
     settings = settings or get_settings()
     url = f"{api_host.rstrip('/')}{path}"
-    async with httpx.AsyncClient(timeout=settings.http_timeout_seconds) as client:
-        response = await client.post(
-            url,
-            json=json_body,
-            headers={
-                "Authorization": f"Bearer {access_token}",
-                "Accept": "application/json",
-                "Content-Type": "application/json",
-            },
-        )
-    if response.status_code >= 400:
-        raise PostHogOAuthError(
-            f"API POST {path} failed",
-            status_code=response.status_code,
-            payload=_safe_json(response),
-        )
-    return response.json()
+    headers = {
+        "Authorization": f"Bearer {access_token}",
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+    }
+
+    async def _do(http: httpx.AsyncClient) -> Any:
+        response = await http.post(url, json=json_body, headers=headers)
+        if response.status_code >= 400:
+            raise PostHogOAuthError(
+                f"API POST {path} failed",
+                status_code=response.status_code,
+                payload=_safe_json(response),
+            )
+        return response.json()
+
+    if client is not None:
+        return await _do(client)
+    async with httpx.AsyncClient(timeout=settings.http_timeout_seconds) as own:
+        return await _do(own)
 
 
 def access_token_expires_at(token_payload: dict[str, Any]) -> str:

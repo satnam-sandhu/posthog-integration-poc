@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>KPI dashboard</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap-grid.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --panel: #1a222c;
+      --text: #e8eef5;
+      --muted: #9aa8b6;
+      --accent: #1d4ed8;
+      --ok: #22c55e;
+      --warn: #eab308;
+      --err: #f97316;
+      --bad: #ef4444;
+      --border: #2a3542;
+      --sans: "IBM Plex Sans", "Segoe UI", sans-serif;
+    }
+    [x-cloak] { display: none !important; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--sans);
+      color: var(--text);
+      background:
+        radial-gradient(1200px 600px at 10% -10%, #1e3a5f 0%, transparent 55%),
+        var(--bg);
+    }
+    h1 { margin: 0; font-size: 1.15rem; letter-spacing: -0.02em; }
+    .crumb { color: var(--muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+    a.btn, button {
+      appearance: none;
+      border: 0;
+      border-radius: 8px;
+      padding: 0.5rem 0.8rem;
+      font: 600 0.8rem var(--sans);
+      cursor: pointer;
+      text-decoration: none;
+      color: white;
+      background: var(--accent);
+    }
+    a.btn.secondary, button.secondary {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    button:disabled { opacity: 0.5; }
+    .status {
+      padding: 0.55rem 0.75rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #12181f;
+      font-size: 0.85rem;
+    }
+    .status.err { color: #fecaca; border-color: color-mix(in srgb, var(--bad) 50%, var(--border)); }
+    h2.section {
+      margin: 1.15rem 0 0.45rem;
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    article.tile {
+      background: color-mix(in srgb, var(--panel) 92%, transparent);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.75rem 0.85rem 0.8rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.28rem;
+      min-width: 0;
+      height: 100%;
+    }
+    article.tile.star { border-color: color-mix(in srgb, var(--ok) 45%, var(--border)); }
+    article.tile.proxy { opacity: 0.75; }
+    article.tile.blocked { border-style: dashed; opacity: 0.7; }
+    article.tile.ok-edge { border-color: color-mix(in srgb, var(--ok) 40%, var(--border)); }
+    article.tile.warn-edge { border-color: color-mix(in srgb, var(--warn) 45%, var(--border)); }
+    article.tile.bad-edge { border-color: color-mix(in srgb, var(--err) 50%, var(--border)); }
+    .k { font-size: 0.72rem; color: var(--muted); letter-spacing: 0.04em; text-transform: uppercase; }
+    .n {
+      font-size: 1.65rem;
+      font-weight: 700;
+      letter-spacing: -0.04em;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.1;
+    }
+    .n.sm { font-size: 1.2rem; }
+    .n.mute { color: var(--muted); }
+    .n.ok { color: #86efac; }
+    .n.warn { color: #fde68a; }
+    .n.bad { color: #fdba74; }
+    .marks { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; }
+    .dot {
+      width: 0.55rem;
+      height: 0.55rem;
+      border-radius: 50%;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+    .dot.ok { background: var(--ok); }
+    .dot.proxy, .dot.warn { background: var(--warn); }
+    .dot.blocked, .dot.bad { background: var(--err); }
+    .chip {
+      font-size: 0.68rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      padding: 0.12rem 0.38rem;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .chip.ok { color: #86efac; border-color: color-mix(in srgb, var(--ok) 45%, var(--border)); }
+    .chip.warn { color: #fde68a; border-color: color-mix(in srgb, var(--warn) 45%, var(--border)); }
+    .bar {
+      height: 4px;
+      border-radius: 99px;
+      background: #12181f;
+      overflow: hidden;
+    }
+    .bar > i { display: block; height: 100%; border-radius: 99px; background: var(--ok); }
+    .bar.warn > i { background: var(--warn); }
+    .bar.bad > i { background: var(--err); }
+    .trend.up { color: #86efac; }
+    .trend.down { color: #fca5a5; }
+    .trend.flat { color: var(--muted); }
+    .ask {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.55rem 0.8rem;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #12181f;
+      font-size: 0.8rem;
+    }
+    .ask b {
+      width: 1.2rem;
+      height: 1.2rem;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: var(--accent);
+      font-size: 0.75rem;
+      flex-shrink: 0;
+    }
+    .ask span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--muted);
+    }
+    .legend {
+      display: flex;
+      gap: 0.85rem;
+      flex-wrap: wrap;
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-top: 0.4rem;
+    }
+    .legend span { display: inline-flex; align-items: center; gap: 0.3rem; }
+    .viz { margin-top: 0.35rem; display: flex; flex-direction: column; gap: 0.28rem; }
+    .funnel-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 3fr auto;
+      gap: 0.35rem;
+      align-items: center;
+      font-size: 0.68rem;
+      color: var(--muted);
+    }
+    .funnel-lab { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .funnel-track {
+      height: 8px;
+      border-radius: 99px;
+      background: #12181f;
+      overflow: hidden;
+    }
+    .funnel-track > i { display: block; height: 100%; background: #60a5fa; border-radius: 99px; }
+    .funnel-n { font-variant-numeric: tabular-nums; color: var(--text); }
+    .spark {
+      display: flex;
+      align-items: flex-end;
+      gap: 2px;
+      height: 42px;
+    }
+    .spark i {
+      flex: 1;
+      min-width: 3px;
+      background: #60a5fa;
+      border-radius: 2px 2px 0 0;
+      opacity: 0.85;
+    }
+    a.ph {
+      font-size: 0.68rem;
+      color: #93c5fd;
+      text-decoration: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="container-fluid py-3 px-3 px-lg-4" x-data="board()" x-cloak>
+    <div class="row align-items-center gy-2 mb-3">
+      <div class="col">
+        <h1 x-text="meta.helix_project_name || 'KPI'"></h1>
+        <div class="crumb" x-show="!loading && !error" x-text="crumb()"></div>
+      </div>
+      <div class="col-auto">
+        <a class="btn secondary" href="/">Connect</a>
+        <button type="button" class="secondary" @click="load()" :disabled="loading">↻</button>
+      </div>
+    </div>
+
+    <div class="row" x-show="error">
+      <div class="col-12">
+        <div class="status err" x-text="error"></div>
+      </div>
+    </div>
+    <div class="row" x-show="loading && !error">
+      <div class="col-12">
+        <div class="status">⋯</div>
+      </div>
+    </div>
+
+    <div x-show="!loading && !error && meta.helix_project_name">
+      <div class="row" x-show="meta.question">
+        <div class="col-12">
+          <div class="ask" :title="meta.question">
+            <b>?</b>
+            <span x-text="meta.question"></span>
+          </div>
+        </div>
+      </div>
+
+      <h2 class="section">Trust</h2>
+      <div class="row g-2">
+        <template x-for="check in (meta.trust || [])" :key="check.id">
+          <div class="col-6 col-sm-4 col-lg">
+            <article class="tile" :class="edge(check.status)" :title="check.detail">
+              <div class="marks">
+                <span class="dot" :class="check.status"></span>
+                <span class="k" x-text="trustLabel(check)"></span>
+              </div>
+              <div class="n sm" :class="tone(check.status)" x-text="mark(check.status)"></div>
+            </article>
+          </div>
+        </template>
+      </div>
+      <div class="legend">
+        <span><i class="dot ok"></i> ok</span>
+        <span><i class="dot warn"></i> proxy</span>
+        <span><i class="dot bad"></i> blocked</span>
+        <span>hover a tile for why</span>
+      </div>
+
+      <h2 class="section">Census</h2>
+      <div class="row g-2">
+        <template x-for="surf in (meta.census || [])" :key="surf.id">
+          <div class="col-12 col-sm-6 col-lg-3">
+            <article class="tile" :class="surf.is_activation_census ? 'star' : ''" :title="surfTitle(surf)">
+              <div class="marks">
+                <span class="k" x-text="surf.name"></span>
+                <span class="chip ok" x-show="surf.is_activation_census">★</span>
+                <span class="chip" x-text="shapeMark(surf.id_shape)"></span>
+              </div>
+              <div class="n" x-text="surf.ok ? fmtInt(surf.users) : '—'"></div>
+              <div class="bar" :class="idBarClass(surf)" :title="pct(surf.identified_rate) + ' identified'">
+                <i :style="'width:' + barPct(surf.identified_rate)"></i>
+              </div>
+              <div class="marks">
+                <span class="chip" x-text="fmtInt(surf.events)"></span>
+                <span class="trend" :class="wowDir(surf)" x-text="wowMark(surf)"></span>
+                <span class="chip warn" x-show="surf.top_id_share >= 0.15" x-text="pct(surf.top_id_share)"></span>
+              </div>
+            </article>
+          </div>
+        </template>
+        <template x-for="vol in (meta.volume_checks || [])" :key="vol.id">
+          <div class="col-12 col-sm-6 col-lg-3">
+            <article class="tile proxy" :title="vol.event">
+              <div class="k" x-text="volShort(vol)"></div>
+              <div class="n mute" x-text="vol.ok ? fmtInt(vol.users) : '—'"></div>
+              <span class="chip" x-text="fmtInt(vol.events)"></span>
+            </article>
+          </div>
+        </template>
+      </div>
+      <div class="row g-2 mt-0">
+        <template x-for="pair in (meta.overlap || [])" :key="pair.left_id + pair.right_id">
+          <div class="col-6 col-lg-3">
+            <article class="tile" :class="pair.joinable ? 'ok-edge' : 'bad-edge'" :title="pair.detail">
+              <div class="k" x-text="pairShort(pair)"></div>
+              <div class="n" :class="pair.joinable ? 'ok' : 'bad'" x-text="fmtInt(pair.intersection)"></div>
+            </article>
+          </div>
+        </template>
+        <div class="col-6 col-lg-3" x-show="meta.latency">
+          <article class="tile" :title="latTitle()">
+            <div class="k">Δ t</div>
+            <div class="n" x-text="(meta.latency && meta.latency.median_display) || '—'"></div>
+            <span class="chip" x-text="meta.latency ? fmtInt(meta.latency.users_with_both) : ''"></span>
+          </article>
+        </div>
+      </div>
+
+      <h2 class="section">Live</h2>
+      <div class="row g-2">
+        <template x-for="card in liveCards()" :key="card.sort_order + card.name">
+          <div class="col-12 col-md-4">
+            <article class="tile ok-edge" :title="cardTitle(card)">
+              <div class="k" x-text="shortName(card)"></div>
+              <div class="n ok" x-text="card.display || '—'"></div>
+              <div class="marks">
+                <span class="chip" x-show="card.window_days" x-text="card.window_days + 'd'"></span>
+                <span class="chip" x-show="card.measure === 'event_rate'" x-text="fmtInt(card.numerator_events) + '/' + fmtInt(card.denominator_events)"></span>
+                <span class="chip" x-show="card.measure === 'uniq'" x-text="fmtInt(card.events)"></span>
+                <span class="chip" x-show="card.measure === 'events_per_user'" x-text="fmtInt(card.events) + '/' + fmtInt(card.users)"></span>
+                <span class="chip" x-show="card.direction === 'down'">↓</span>
+              </div>
+              <div class="viz" x-show="card.chart">
+                <div class="marks">
+                  <span class="chip ok">ph</span>
+                  <span class="k" x-text="card.chart && card.chart.name"></span>
+                  <a class="ph" x-show="card.chart && card.chart.url" :href="card.chart && card.chart.url" target="_blank" rel="noreferrer">↗</a>
+                </div>
+                <template x-for="step in ((card.chart && card.chart.steps) || [])" :key="step.name">
+                  <div class="funnel-row">
+                    <span class="funnel-lab" x-text="shortStep(step.name)" :title="step.name"></span>
+                    <div class="funnel-track"><i :style="'width:' + funnelPct(card.chart, step) + '%'"></i></div>
+                    <span class="funnel-n" x-text="fmtInt(step.count)"></span>
+                  </div>
+                </template>
+                <div class="spark" x-show="card.chart && card.chart.type === 'trend'">
+                  <template x-for="(h, i) in spark(card.chart)" :key="i">
+                    <i :style="'height:' + h + '%'"></i>
+                  </template>
+                </div>
+              </div>
+            </article>
+          </div>
+        </template>
+      </div>
+
+        <p class="meta" x-show="!liveCards().length" style="color:var(--muted);font-size:0.75rem">—</p>
+
+      <h2 class="section">PostHog</h2>
+      <div class="row g-2">
+        <template x-for="chart in (meta.ph_charts || [])" :key="chart.rule">
+          <div class="col-12 col-md-6 col-lg-4">
+            <article class="tile ok-edge" :title="(chart.dashboard || '') + ' · ' + (chart.project_name || '')">
+              <div class="marks">
+                <span class="chip" x-text="chart.group"></span>
+                <span class="chip warn" x-show="chart.note" x-text="chart.note"></span>
+                <a class="ph" x-show="chart.url" :href="chart.url" target="_blank" rel="noreferrer">↗</a>
+              </div>
+              <div class="k" x-text="chart.name"></div>
+              <template x-for="step in (chart.steps || [])" :key="step.name">
+                <div class="funnel-row">
+                  <span class="funnel-lab" x-text="shortStep(step.name)" :title="step.name"></span>
+                  <div class="funnel-track"><i :style="'width:' + funnelPct(chart, step) + '%'"></i></div>
+                  <span class="funnel-n" x-text="fmtInt(step.count)"></span>
+                </div>
+              </template>
+              <div class="spark" x-show="chart.type === 'trend'">
+                <template x-for="(h, i) in spark(chart)" :key="i">
+                  <i :style="'height:' + h + '%'"></i>
+                </template>
+              </div>
+            </article>
+          </div>
+        </template>
+      </div>
+
+      <h2 class="section">Proxy</h2>
+      <div class="row g-2">
+        <template x-for="card in proxyCards()" :key="card.sort_order + card.name">
+          <div class="col-12 col-md-4">
+            <article class="tile proxy warn-edge" :title="cardTitle(card)">
+              <div class="marks">
+                <span class="dot warn"></span>
+                <span class="k" x-text="shortName(card)"></span>
+              </div>
+              <div class="n warn" x-text="card.display || '—'"></div>
+              <div class="marks">
+                <span class="chip warn" x-show="card.cross_project">≠</span>
+                <span class="chip" x-show="card.numerator_users != null" x-text="fmtInt(card.numerator_users) + '/' + fmtInt(card.denominator_users)"></span>
+              </div>
+            </article>
+          </div>
+        </template>
+      </div>
+
+      <h2 class="section">Blocked</h2>
+      <div class="row g-2">
+        <template x-for="card in blockedCards()" :key="card.sort_order + card.name">
+          <div class="col-12 col-md-4">
+            <article class="tile blocked bad-edge" :title="cardTitle(card)">
+              <div class="marks">
+                <span class="dot bad"></span>
+                <span class="k" x-text="shortName(card)"></span>
+              </div>
+              <div class="n mute">—</div>
+            </article>
+          </div>
+        </template>
+      </div>
+    </div>
+  </div>
+  <script>
+    function board() {
+      return {
+        loading: true,
+        error: null,
+        meta: {},
+        cards: [],
+        crumb() {
+          const days = this.meta.insight_window_days || 30;
+          const names = (this.meta.posthog_projects || []).map((p) => p.name).join(" · ");
+          return days + "d" + (names ? " · " + names : "");
+        },
+        mark(status) {
+          return ({ ok: "✓", proxy: "~", blocked: "✕", live: "✓" })[status] || "·";
+        },
+        tone(status) {
+          return ({ ok: "ok", proxy: "warn", blocked: "bad" })[status] || "";
+        },
+        edge(status) {
+          return ({ ok: "ok-edge", proxy: "warn-edge", blocked: "bad-edge" })[status] || "";
+        },
+        trustLabel(check) {
+          const map = {
+            identity_join: "join",
+            identify_rate: "identify",
+            install_underfired: "install",
+            unit_mismatch: "unit",
+            id_shape_cli: "CLI ids",
+            id_shape_studio: "STU ids",
+            id_shape_web: "WEB ids",
+            concentration_cli: "CLI skew",
+            concentration_studio: "STU skew",
+            concentration_web: "WEB skew",
+          };
+          return map[check.id] || check.label || check.id;
+        },
+        shapeMark(shape) {
+          return ({ email: "@", uuid: "◻", other: "#" })[shape] || "?";
+        },
+        barPct(rate) {
+          const n = Number(rate);
+          if (!Number.isFinite(n)) return "0%";
+          return Math.max(2, Math.min(100, n * 100)).toFixed(0) + "%";
+        },
+        idBarClass(surf) {
+          const n = Number(surf.identified_rate);
+          if (!Number.isFinite(n) || n < 0.1) return "bad";
+          if (n < 0.5) return "warn";
+          return "";
+        },
+        wowDir(surf) {
+          const a = Number(surf.users_7d);
+          const b = Number(surf.users_prev_7d);
+          if (!Number.isFinite(a) || !Number.isFinite(b) || b === 0) return "flat";
+          if (a > b) return "up";
+          if (a < b) return "down";
+          return "flat";
+        },
+        wowMark(surf) {
+          const dir = this.wowDir(surf);
+          const a = this.fmtInt(surf.users_7d);
+          if (dir === "up") return "▲ " + a;
+          if (dir === "down") return "▼ " + a;
+          return "– " + a;
+        },
+        surfTitle(surf) {
+          return [
+            surf.event,
+            surf.project_name,
+            this.pct(surf.identified_rate) + " identified",
+            surf.role || "",
+          ].filter(Boolean).join(" · ");
+        },
+        volShort(vol) {
+          return (vol.label || vol.event || "").replace(/completed/i, "").trim() || "vol";
+        },
+        pairShort(pair) {
+          const a = (pair.left || "").slice(0, 3).toUpperCase();
+          const b = (pair.right || "").slice(0, 3).toUpperCase();
+          return a + " ∩ " + b;
+        },
+        latTitle() {
+          const l = this.meta.latency;
+          if (!l) return "";
+          return (l.start_event || "") + " → " + (l.success_event || "") + " · same project";
+        },
+        shortName(card) {
+          const n = card.name || "";
+          return n
+            .replace("Nitrocloud ", "")
+            .replace("Nitro Studio ", "")
+            .replace("Community-Contributed MCP Servers Deployed", "Community deploys")
+            .replace("CLI Download to First Deploy Rate", "Download → deploy")
+            .replace("Time to First Production Deploy", "Time to deploy")
+            .replace("Build → Test → Deploy Completion Rate", "Build → deploy")
+            .replace("Deployment Success Rate", "Deploy success")
+            .replace("Monthly Active Deployers", "MAD")
+            .replace("Deploy Frequency (Deployments per Active Developer)", "Deploys / dev")
+            .replace("Free-to-Paid Conversion Rate", "Free → paid")
+            .replace("Test-to-Deploy Rate", "Test → deploy");
+        },
+        cardTitle(card) {
+          const bits = [
+            card.name,
+            card.display,
+            card.detail || card.rationale,
+            card.next_step,
+          ].filter(Boolean);
+          return bits.join("\n");
+        },
+        fmtInt(v) {
+          const n = Number(v);
+          if (!Number.isFinite(n)) return "0";
+          return Math.round(n).toLocaleString();
+        },
+        pct(v) {
+          if (v == null || v === "") return "—";
+          const n = Number(v);
+          if (!Number.isFinite(n)) return "—";
+          return (n * 100).toFixed(0) + "%";
+        },
+        liveCards() {
+          return this.cards.filter((c) => c.status === "live" && c.confidence !== "proxy");
+        },
+        proxyCards() {
+          return this.cards.filter((c) => c.confidence === "proxy");
+        },
+        blockedCards() {
+          return this.cards.filter((c) => c.confidence === "none" || (c.status !== "live" && c.confidence !== "proxy"));
+        },
+        shortStep(name) {
+          const s = String(name || "");
+          return s.replace(/_/g, " ").slice(0, 22);
+        },
+        funnelPct(chart, step) {
+          const steps = (chart && chart.steps) || [];
+          const max = Math.max(1, ...steps.map((s) => Number(s.count) || 0));
+          return Math.round(((Number(step.count) || 0) / max) * 100);
+        },
+        spark(chart) {
+          const series = (chart && chart.series) || [];
+          const data = (series[0] && series[0].data) || [];
+          const max = Math.max(1, ...data.map((v) => Number(v) || 0));
+          return data.map((v) => Math.max(4, Math.round(((Number(v) || 0) / max) * 100)));
+        },
+        async load() {
+          this.loading = true;
+          this.error = null;
+          try {
+            const res = await fetch("/api/explore/kpis");
+            const data = await res.json();
+            if (!res.ok) {
+              this.error = typeof data.detail === "string"
+                ? data.detail
+                : (data.detail?.message || "Connect PostHog first.");
+              this.cards = [];
+              this.meta = {};
+              return;
+            }
+            this.meta = data;
+            this.cards = data.cards || [];
+          } catch (err) {
+            this.error = String(err);
+          } finally {
+            this.loading = false;
+          }
+        },
+        async init() { await this.load(); },
+      };
+    }
+  </script>
+</body>
+</html>

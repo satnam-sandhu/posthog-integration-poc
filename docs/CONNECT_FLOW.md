@@ -164,32 +164,26 @@ Plain `http://127.0.0.1` **will fail** authorize with `Invalid client_id paramet
    # put output in TOKEN_ENCRYPTION_KEY
    ```
 
-2. **Run app**
-   ```bash
-   uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+2. **Start the app** — local only by default; add `--tunnel` for OAuth (kills leftover `cloudflared`, writes `APP_BASE_URL`)
+
+   ```powershell
+   .\start.ps1              # http://127.0.0.1:8000
+   .\start.ps1 --tunnel     # required for Connect PostHog
    ```
 
-3. **Public HTTPS tunnel** (required for CIMD)
-   ```bash
-   cloudflared tunnel --url http://127.0.0.1:8000
-   ```
-   Copy the `https://….trycloudflare.com` URL.
+   Or: `uv run python scripts/start.py` / `uv run python scripts/start.py --tunnel`
 
-4. **Env**
-   ```env
-   APP_BASE_URL=https://YOUR-TUNNEL.trycloudflare.com
-   ```
-   Restart / reload the app after changing `.env` (`get_settings` is cached; touch a `.py` file or restart uvicorn).
+   Manual equivalent: run uvicorn, then `cloudflared tunnel --url http://127.0.0.1:8000`, copy the `https://….trycloudflare.com` URL into `APP_BASE_URL`, and restart uvicorn (`get_settings` is cached).
 
-5. **Verify CIMD from the public internet**
+3. **Verify CIMD from the public internet**
    ```bash
    curl -sS "$APP_BASE_URL/oauth-client" | uv run python -m json.tool
    ```
    Confirm `client_id` is the **same HTTPS URL** you just curled.
 
-6. **Open the tunnel URL in the browser** (not only localhost) → **Connect PostHog**.
+4. **Open the tunnel URL in the browser** (not only localhost) → **Connect PostHog**.
 
-7. Keep **both** processes alive: uvicorn + cloudflared. New tunnel hostname → update `APP_BASE_URL` again.
+5. With `--tunnel`, keep **both** processes alive (the start script does this). New tunnel hostname → re-run with `--tunnel` so `APP_BASE_URL` updates.
 
 ### Local pitfalls
 

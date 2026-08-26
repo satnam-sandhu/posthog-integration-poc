@@ -1,6 +1,6 @@
 # PostHog Connect POC
 
-OAuth-connect to PostHog and **store the credentials** you will need later. This app does **not** fetch product analytics data (insights/queries).
+OAuth-connect to PostHog, **store the credentials**, then browse live project data on the **Dashboard** playground (lists + HogQL).
 
 Deep dive (CIMD, APIs, local vs prod, secrets): [docs/CONNECT_FLOW.md](docs/CONNECT_FLOW.md)  
 PostHog: [OAuth integration](https://posthog.com/docs/api/oauth)
@@ -9,15 +9,15 @@ PostHog: [OAuth integration](https://posthog.com/docs/api/oauth)
 
 | In scope | Out of scope |
 | --- | --- |
-| OAuth authorize + callback (CIMD + PKCE) | Calling PostHog to fetch insights/events/dashboards |
-| Store `pha_` (API access) | Building product analytics UI |
-| Store `phr_` (refresh) | Showing live PostHog data in this app |
-| Store `phc_` (instrumentation) per project | Multi-tenant auth (demo tenant only) |
+| OAuth authorize + callback (CIMD + PKCE) | Production-grade product analytics UI |
+| Store `pha_` / `phr_` / `phc_` | Multi-tenant auth (demo tenant only) |
 | Explicit project select (dropdown) + validate | Helix conversation UX |
 | View / download `phc_` for selected project | Creating PostHog personal API keys |
+| KPI dashboard: Helix suggestions + bound PostHog values | Write/delete via PostHog APIs |
+| KPI event probe + playbook-shaped HogQL (Helix measurement lab) | Filling Helix KPI card values in production |
 
-**Why store API tokens if we don’t fetch data here?**  
-So the production app can later: instrument with `phc_`, call REST with `pha_`, renew with `phr_` — without inventing a second connect flow.
+**Why store API tokens?**  
+`pha_`/`phr_` power Dashboard REST/HogQL reads (and later Helix KPI pulls). `phc_` is for SDK instrumentation, not this playground.
 
 ### Helix ticket credential mapping (important)
 
@@ -45,8 +45,9 @@ Do **not** put a personal API key in the downloadable instrumentation config. Us
 3. App syncs projects → stores encrypted **`phc_`**.  
 4. User picks a project from the **dropdown** (selects immediately).  
 5. **View** or **Download .env** for the selected project's `phc_`.  
-6. **Validate** re-checks OAuth + selected project (returning-user path).  
-7. `get_valid_access_token()` supports future Helix API reads.
+6. **Dashboard** (`/dashboard`) fetches list endpoints + optional HogQL via stored `pha_`.  
+7. **Validate** re-checks OAuth + selected project (returning-user path).  
+8. `get_valid_access_token()` is the shared helper for those reads.
 
 ## Architecture
 
@@ -79,9 +80,12 @@ app/
   oauth_pkce.py           PKCE helpers
   routers/oauth.py        CIMD + start + callback
   routers/connection.py   Status / reveal key / disconnect
+  routers/explore.py      Dashboard data proxy (lists + HogQL)
   services/posthog_oauth.py   OAuth + project HTTP
   services/connections.py     Orchestration + persistence + refresh helper
-static/index.html         Minimal UI
+  services/explore.py         Whitelisted PostHog GETs / query
+static/index.html         Connect UI
+static/dashboard.html     Alpine.js exploration playground
 docs/CONNECT_FLOW.md      Deep reference (CIMD, secrets, prod)
 ```
 
@@ -114,13 +118,34 @@ Secrets design: [docs/CONNECT_FLOW.md — secrets](docs/CONNECT_FLOW.md#handling
 
 ## Setup / local run
 
+From the repo root:
+
+```powershell
+uv sync
+.\start.ps1
+```
+
+Or: `uv run python scripts/start.py`
+
+That starts uvicorn **without** `--reload` (the reloader leaves orphaned workers on Windows) and skips the tunnel. Open `http://127.0.0.1:8000`.
+
+For **Connect PostHog** (OAuth / CIMD), `cloudflared` must be on PATH and you pass `--tunnel`:
+
+```powershell
+.\start.ps1 --tunnel
+```
+
+`--tunnel` kills leftover `cloudflared`, opens a new quick tunnel, writes `APP_BASE_URL` into `.env` (and a Fernet key if missing). Open the printed `https://….trycloudflare.com` URL (not localhost). Ctrl+C stops the app and, if used, the tunnel.
+
+Manual equivalent:
+
 ```bash
 uv sync
 cp .env.example .env
 uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 # paste into TOKEN_ENCRYPTION_KEY
 
-uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
 cloudflared tunnel --url http://127.0.0.1:8000
 ```
 
@@ -181,6 +206,13 @@ There is **no** PostHog `client_secret` in this design (public CIMD client + PKC
 | GET | `/api/connection/instrumentation/download` | Download `posthog-{id}.env` |
 | GET | `/api/connection/projects/{id}/instrumentation` | Same for one project (selected, or debug) |
 | DELETE | `/api/connection` | Wipe local connection — **no auth in POC** |
+| GET | `/dashboard` | Helix KPI cards with PostHog-computed values |
+| GET | `/api/explore/kpis` | Helix KPI cards + briefing, trust checks, per-surface census |
+| GET | `/api/explore/catalog` | Resource ids the playground can fetch |
+| GET | `/api/explore/workspace` | Live events + insights + HogQL recipes (Helix lab) |
+| POST | `/api/explore/probe` | Check KPI event names vs definitions + volume/rate |
+| GET | `/api/explore/{resource}` | One resource list/object |
+| POST | `/api/explore/query` | HogQL via PostHog query API |
 
 ## Smoke test after connect
 
