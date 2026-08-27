@@ -16,13 +16,13 @@ def _tenant_id() -> str:
 
 @router.get("/connection")
 async def get_connection():
-    """POC: unauthenticated. Do not expose on a public host without auth."""
+    """Lab: unauthenticated. Do not expose on a public host without auth."""
     return conn_svc.get_connection_summary(_tenant_id())
 
 
 @router.delete("/connection")
 async def delete_connection():
-    """POC: unauthenticated. Deletes local rows only (does not revoke at PostHog)."""
+    """Lab: unauthenticated. Deletes local rows only (does not revoke at PostHog)."""
     conn_svc.disconnect(_tenant_id())
     return {"ok": True}
 

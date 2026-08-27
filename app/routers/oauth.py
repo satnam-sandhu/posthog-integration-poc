@@ -32,7 +32,7 @@ async def oauth_client_metadata() -> JSONResponse:
                 redirect_uris.append(local)
     body = {
         "client_id": settings.client_id,
-        "client_name": "PostHog Connect POC",
+        "client_name": "Helix measurement lab",
         "redirect_uris": redirect_uris,
         "token_endpoint_auth_method": "none",
         "grant_types": ["authorization_code", "refresh_token"],

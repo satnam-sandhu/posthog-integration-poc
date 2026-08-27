@@ -1,52 +1,66 @@
-# PostHog Connect POC
+# Helix measurement lab
 
-OAuth-connect to PostHog, **store the credentials**, then browse live project data on the **Dashboard** playground (lists + HogQL).
+This repo started as a **PostHog OAuth connect** spike (CIMD + PKCE + SQLite). It is now the **Helix measurement playground**: connect a real PostHog org, then try KPI cards, playbook formulas, event probes, and chart binding **without** touching Helix production.
 
-Deep dive (CIMD, APIs, local vs prod, secrets): [docs/CONNECT_FLOW.md](docs/CONNECT_FLOW.md)  
+Helix itself lives next to this folder (`../helix`). Onboarding chat, KPI suggestion, and instrumentation PRs belong there. This app does not implement Helix conversation UX and does not paint KPI numbers in production Helix.
+
+**Measurement contract** (not the old Drive dump):
+
+| Source | Role |
+| --- | --- |
+| [docs/Helix_KPI_library_seed_curated.docx](docs/Helix_KPI_library_seed_curated.docx) | Curated KPI library seed (definitions, archetypes, anti-patterns) |
+| Authoring brief (Drive / product doc) | How to write library entries; formulas stamp onto cards as playbook hits |
+| [docs/backlog-priority-slack.md](docs/backlog-priority-slack.md) | Ticket order (PMF-29…35) this lab is for |
+
+Library `required_events` are **roles** (`activation_event`, `signed_up`, `core_value_action`, …). Binding those roles to events that actually fire is the work of PMF-32 / 34 / 35.
+
+OAuth deep dive: [docs/CONNECT_FLOW.md](docs/CONNECT_FLOW.md)  
+PostHog fetch reference: [docs/POSTHOG_DATA_FETCH.md](docs/POSTHOG_DATA_FETCH.md)  
 PostHog: [OAuth integration](https://posthog.com/docs/api/oauth)
 
-## POC scope (in / out)
+## What this lab is for
 
 | In scope | Out of scope |
 | --- | --- |
-| OAuth authorize + callback (CIMD + PKCE) | Production-grade product analytics UI |
-| Store `pha_` / `phr_` / `phc_` | Multi-tenant auth (demo tenant only) |
-| Explicit project select (dropdown) + validate | Helix conversation UX |
-| View / download `phc_` for selected project | Creating PostHog personal API keys |
-| KPI dashboard: Helix suggestions + bound PostHog values | Write/delete via PostHog APIs |
-| KPI event probe + playbook-shaped HogQL (Helix measurement lab) | Filling Helix KPI card values in production |
+| OAuth authorize + callback (CIMD + PKCE) | Helix conversation UX |
+| Store `pha_` / `phr_` / `phc_` | Multi-tenant auth (one demo tenant) |
+| Project select + validate | Creating PostHog personal API keys |
+| View / download `phc_` for SDK config | Write/delete via PostHog APIs |
+| KPI dashboard: library-shaped cards + live PostHog values | Filling Helix KPI cards in production |
+| Event probe + playbook-shaped HogQL | Shipping this UI as Helix |
+| Chart bind / honesty probes (tickets) | Treating Drive “Phase 2 PRD” dumps as spec |
 
-**Why store API tokens?**  
-`pha_`/`phr_` power Dashboard REST/HogQL reads (and later Helix KPI pulls). `phc_` is for SDK instrumentation, not this playground.
+**Why store tokens?**  
+`pha_` / `phr_` power REST and HogQL (KPI reads). `phc_` is for SDK instrumentation, not this dashboard.
 
-### Helix ticket credential mapping (important)
+### Helix ticket credential mapping
 
 Helix copy may say “API key.” PostHog has **three different** secrets:
 
-| Ticket / Helix intent | Correct PostHog credential | This POC |
+| Ticket / Helix intent | Correct PostHog credential | This lab |
 | --- | --- | --- |
 | Authenticate PM without paste | OAuth (`pha_` / `phr_`) | Yes |
-| Instrument customer codebase / config file with PR | Project `api_token` (`phc_…`) | Yes — `posthog_projects.api_token_enc` |
-| Helix server reads PostHog for KPIs later | OAuth Bearer (`pha_`, refresh via `phr_`) | Yes — prefer over minting personal keys |
-| “Personal API key” in PostHog settings UI | User private key — **not** for SDK init | **Not** created; wrong secret for instrumentation |
+| Instrument customer codebase / config with PR | Project `api_token` (`phc_…`) | Yes — `posthog_projects.api_token_enc` |
+| Helix server reads PostHog for KPIs | OAuth Bearer (`pha_`, refresh via `phr_`) | Yes — prefer over personal keys |
+| “Personal API key” in PostHog settings | User private key — **not** for SDK init | **Not** created |
 
 Do **not** put a personal API key in the downloadable instrumentation config. Use **`phc_` + API host**.
 
-| Stored | Used later for |
+| Stored | Used for |
 | --- | --- |
-| `pha_` access | Call PostHog REST APIs |
-| `phr_` refresh | Renew `pha_` without asking the user again |
-| `phc_` project API key | Instrument apps / capture events (SDK) |
+| `pha_` access | PostHog REST / query |
+| `phr_` refresh | Renew `pha_` without asking again |
+| `phc_` project API key | SDK capture / instrumentation config |
 
-## What this POC proves
+## What the connect path still proves
 
-1. User clicks **Connect PostHog** → OAuth consent.  
+1. **Connect PostHog** → OAuth consent.  
 2. Callback stores encrypted **`pha_` + `phr_`**.  
 3. App syncs projects → stores encrypted **`phc_`**.  
-4. User picks a project from the **dropdown** (selects immediately).  
-5. **View** or **Download .env** for the selected project's `phc_`.  
-6. **Dashboard** (`/dashboard`) fetches list endpoints + optional HogQL via stored `pha_`.  
-7. **Validate** re-checks OAuth + selected project (returning-user path).  
+4. User picks a project (dropdown).  
+5. **View** or **Download .env** for that project's `phc_`.  
+6. **Dashboard** (`/dashboard`) binds Helix-shaped KPI cards to PostHog via stored `pha_`.  
+7. **Validate** re-checks OAuth + selected project.  
 8. `get_valid_access_token()` is the shared helper for those reads.
 
 ## Architecture
@@ -64,9 +78,10 @@ Browser ──► GET /api/oauth/start
               │  GET /api/projects/ → phc_ per project
               │  status = pending_project
               ▼
-         POST .../projects/{id}/select  → status = active (dropdown)
+         POST .../projects/{id}/select  → status = active
          GET  /api/connection/instrumentation (+ /download)
-         POST /api/connection/validate  → re-check on return
+         POST /api/connection/validate
+         GET  /dashboard  +  /api/explore/*  (measurement lab)
 ```
 
 ### Repo map
@@ -80,39 +95,44 @@ app/
   oauth_pkce.py           PKCE helpers
   routers/oauth.py        CIMD + start + callback
   routers/connection.py   Status / reveal key / disconnect
-  routers/explore.py      Dashboard data proxy (lists + HogQL)
+  routers/explore.py      KPI dashboard, probe, HogQL, lists
   services/posthog_oauth.py   OAuth + project HTTP
-  services/connections.py     Orchestration + persistence + refresh helper
-  services/explore.py         Whitelisted PostHog GETs / query
+  services/connections.py     Orchestration + persistence + refresh
+  services/explore.py         Whitelisted PostHog GETs / query / probe
+  services/kpi_dashboard.py   Helix-shaped cards + live values
+  services/chart_binder.py    Bind PostHog charts to KPI cards
+  services/dashboard_insights.py  Briefing / trust / census
 static/index.html         Connect UI
-static/dashboard.html     Alpine.js exploration playground
-docs/CONNECT_FLOW.md      Deep reference (CIMD, secrets, prod)
+static/dashboard.html     KPI / explore playground
+docs/tickets/             Helix measurement tickets (PMF-29+)
+docs/CONNECT_FLOW.md      OAuth / CIMD / secrets (how connect works)
+docs/POSTHOG_DATA_FETCH.md  What PostHog APIs can return
 ```
 
 ### Tables (SQLite)
 
 | Table | Role |
 | --- | --- |
-| `tenants` | App tenancy (POC: one demo tenant) |
+| `tenants` | App tenancy (lab: one demo tenant) |
 | `oauth_states` | One-time CSRF `state` + PKCE `code_verifier` |
 | `posthog_connections` | Org/region/host/status + selected project + validation timestamps |
 | `oauth_credentials` | Encrypted `pha_` + `phr_` |
 | `posthog_projects` | Project rows + encrypted `phc_` |
 
-## Critical: POC limitations
+## Lab limitations (do not ship as Helix)
 
-| # | Limitation | Porting action |
+| # | Limitation | If this lands in Helix |
 | --- | --- | --- |
 | 1 | **No AuthN/AuthZ** on connection / instrumentation APIs | Real session; tenant scope; audit reveals |
 | 2 | Tunnel URL is public | Don’t leave connected overnight on a shared tunnel |
-| 3 | Single `DEFAULT_TENANT_ID` | Real tenant/workspace from your auth |
-| 4 | Disconnect = local delete only | Revoke at PostHog if available; re-auth UX |
+| 3 | Single `DEFAULT_TENANT_ID` | Real tenant/workspace from Helix auth |
+| 4 | Disconnect = local delete only | Revoke at PostHog if available |
 | 5 | No refresh lock / `needs_reauth` | Serialize refresh; handle `invalid_grant` |
 | 6 | Fernet key in `.env` | Secrets manager → KMS |
 | 7 | SQLite | Postgres |
-| 8 | Run from repo root | Package `static/` if you install as a wheel |
+| 8 | Run from repo root | Package `static/` if installed as a wheel |
 
-**POC only:** connection APIs have **no login**. A public tunnel can expose project API keys.
+Connection APIs have **no login**. A public tunnel can expose project API keys.
 
 Secrets design: [docs/CONNECT_FLOW.md — secrets](docs/CONNECT_FLOW.md#handling--storing-secrets-in-production).
 
@@ -170,8 +190,8 @@ Copy `.env.example` → `.env`. **Nothing here comes from a PostHog dashboard.**
 | `OAUTH_CLIENT_ID` | No | **Only if** CIMD is hosted off this app. Else omit → `{APP_BASE_URL}/oauth-client`. | unset |
 | `ALLOW_LOCALHOST_REDIRECTS` | No | **You.** `true` only for local DX. **`false` in prod.** | `false` |
 | `ALLOW_DEBUG_REVEAL_KEYS` | No | **You.** `true` only to debug-reveal `phc_`. **`false` for Helix-like UX.** | `false` |
-| `DATABASE_PATH` | No | **You.** SQLite file path (POC). | `./data/poc.db` |
-| `DEFAULT_TENANT_ID` | No | **You invent** for POC single-tenant. Replace with real auth in prod. | `tenant_demo` |
+| `DATABASE_PATH` | No | **You.** SQLite file path. | `./data/poc.db` |
+| `DEFAULT_TENANT_ID` | No | **You invent** for this single-tenant lab. Replace with real auth in Helix. | `tenant_demo` |
 | `DEFAULT_TENANT_NAME` | No | Label for that demo tenant. | `Demo Tenant` |
 
 **Not in `.env` (hardcoded in `app/config.py`):** `OAUTH_SCOPES`, `OAUTH_REQUIRED_ACCESS_LEVEL`. Change in code when product needs differ.
@@ -198,18 +218,18 @@ There is **no** PostHog `client_secret` in this design (public CIMD client + PKC
 | GET | `/oauth-client` | CIMD metadata (`client_id`) |
 | GET | `/api/oauth/start` | Begin OAuth |
 | GET | `/oauth/callback` | Code exchange + persist keys (`pending_project`) |
-| GET | `/api/connection` | Status — **no auth in POC**; no full keys |
-| POST | `/api/connection/projects/{id}/select` | Select project (dropdown change) → `ready` |
+| GET | `/api/connection` | Status — **no auth in this lab**; no full keys |
+| POST | `/api/connection/projects/{id}/select` | Select project → `ready` |
 | DELETE | `/api/connection/selection` | Clear selection |
 | POST | `/api/connection/validate` | Re-validate OAuth + selected project |
 | GET | `/api/connection/instrumentation` | View selected `phc_` + hosts + `.env` body |
 | GET | `/api/connection/instrumentation/download` | Download `posthog-{id}.env` |
 | GET | `/api/connection/projects/{id}/instrumentation` | Same for one project (selected, or debug) |
-| DELETE | `/api/connection` | Wipe local connection — **no auth in POC** |
-| GET | `/dashboard` | Helix KPI cards with PostHog-computed values |
-| GET | `/api/explore/kpis` | Helix KPI cards + briefing, trust checks, per-surface census |
+| DELETE | `/api/connection` | Wipe local connection — **no auth in this lab** |
+| GET | `/dashboard` | Helix-shaped KPI cards with PostHog-computed values |
+| GET | `/api/explore/kpis` | KPI cards + briefing, trust checks, per-surface census |
 | GET | `/api/explore/catalog` | Resource ids the playground can fetch |
-| GET | `/api/explore/workspace` | Live events + insights + HogQL recipes (Helix lab) |
+| GET | `/api/explore/workspace` | Live events + insights + HogQL recipes |
 | POST | `/api/explore/probe` | Check KPI event names vs definitions + volume/rate |
 | GET | `/api/explore/{resource}` | One resource list/object |
 | POST | `/api/explore/query` | HogQL via PostHog query API |
@@ -223,17 +243,19 @@ There is **no** PostHog `client_secret` in this design (public CIMD client + PKC
 | `GET /api/connection/instrumentation` | JSON with `api_token`, `env_file` |
 | `GET .../instrumentation/download` | `.env` file download |
 | `POST /api/connection/validate` | `valid: true` when still accessible |
+| `GET /dashboard` | KPI cards (empty / probing until events exist) |
 
-## Porting to production
+## Porting into Helix
 
-Full reference: [docs/CONNECT_FLOW.md](docs/CONNECT_FLOW.md).
+Full OAuth/secrets reference: [docs/CONNECT_FLOW.md](docs/CONNECT_FLOW.md).
 
 - [ ] Auth on every credential endpoint  
 - [ ] Stable HTTPS CIMD; `ALLOW_LOCALHOST_REDIRECTS=false`  
 - [ ] Secrets manager / KMS for encryption master key  
 - [ ] Tenant isolation  
-- [ ] Project select/confirm + validate on session resume (spine exists in this POC)  
-- [ ] When adding data-fetch features: use `get_valid_access_token()` with `pha_`/`phr_`  
-- [ ] Instrument customer apps with stored `phc_` via downloadable config (and/or PR artifact)  
+- [ ] Many PostHog projects per Helix project (PMF-29) — this lab still selects one  
+- [ ] KPI reads: keep using `get_valid_access_token()` with `pha_` / `phr_`  
+- [ ] Instrument customer apps with stored `phc_` via downloadable config (and/or PR)  
 - [ ] Audit when `phc_` is viewed or downloaded  
 - [ ] Postgres; tighten `OAUTH_SCOPES` in `app/config.py`  
+- [ ] Bind playbook roles to real events before painting numbers (PMF-32 / 35)  

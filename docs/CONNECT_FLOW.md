@@ -1,8 +1,8 @@
 # PostHog Connect — flow, APIs, CIMD, local & prod
 
-> **Start at the repo [README.md](../README.md).** This file is the deep reference.
+> **Start at the repo [README.md](../README.md)** (this app is the Helix measurement lab). This file is only the **OAuth / CIMD / secrets** deep reference.
 
-This POC connects a tenant to PostHog with **OAuth 2.0 Authorization Code + PKCE**. There is no PostHog “app registration form” for the recommended path: identity comes from a **CIMD** document you host.
+This app connects a demo tenant to PostHog with **OAuth 2.0 Authorization Code + PKCE**. There is no PostHog “app registration form” for the recommended path: identity comes from a **CIMD** document you host. After connect, `/dashboard` and `/api/explore/*` read live data with stored `pha_` / `phr_`.
 
 Official reference: [OAuth integration](https://posthog.com/docs/api/oauth)
 
@@ -30,7 +30,7 @@ Official reference: [OAuth integration](https://posthog.com/docs/api/oauth)
 | Who fetches it | **PostHog’s servers** during `/oauth/authorize` — they HTTP GET your URL. |
 | Why | No shared client secret for public apps; PKCE proves the same browser/app that started the flow finishes it. |
 
-### Where this POC sets it up
+### Where this app sets CIMD up
 
 | Piece | Location |
 | --- | --- |
@@ -43,7 +43,7 @@ Example body we serve:
 ```json
 {
   "client_id": "https://your-domain.example/oauth-client",
-  "client_name": "PostHog Connect POC",
+  "client_name": "Helix measurement lab",
   "redirect_uris": [
     "https://your-domain.example/oauth/callback"
   ],
@@ -91,7 +91,7 @@ User clicks Connect PostHog
 UI shows connected + instrumentation keys
 ```
 
-**POC stops here.** Product data fetch (insights, queries, etc.) is a **later** feature using stored `pha_` / `phr_`. Instrumentation uses stored `phc_`.
+Connect **ends** at stored tokens + project select. Product reads (insights, HogQL, KPI probe) live on `/api/explore/*` using stored `pha_` / `phr_`. Instrumentation config uses stored `phc_`.
 
 ---
 
@@ -113,7 +113,7 @@ Count two groups: **ours** (product) and **PostHog’s** (external).
 
 **Minimum to complete connect:** **3** of ours (`/oauth-client`, `/api/oauth/start`, `/oauth/callback`).
 
-This POC does **not** expose a “fetch PostHog data” endpoint. Keep scopes like `query:read` / `insight:read` on the OAuth grant so **future** API calls are authorized once you build them.
+KPI / HogQL / list reads are on `/api/explore/*` (see README). Keep scopes like `query:read` / `insight:read` on the OAuth grant so those calls stay authorized.
 
 ### B. PostHog endpoints used by this flow
 
@@ -136,7 +136,7 @@ This POC does **not** expose a “fetch PostHog data” endpoint. Keep scopes li
 4. Projects list (or `@current` / per-id hydrate)
 
 → **4 required** interactions.  
-Userinfo optional. Refresh + product API calls happen in **your future features**, not in this POC UI. Helper: `get_valid_access_token()` in `app/services/connections.py`.
+Userinfo optional. Refresh + product API calls use `get_valid_access_token()` in `app/services/connections.py` (dashboard / explore).
 
 ### Tokens you end up with
 
@@ -198,7 +198,7 @@ Plain `http://127.0.0.1` **will fail** authorize with `Invalid client_id paramet
 
 ## Production — what must change
 
-| Area | POC today | Production |
+| Area | This lab | Helix / production |
 | --- | --- | --- |
 | `APP_BASE_URL` | Temporary tunnel | Stable HTTPS domain, e.g. `https://app.yourcompany.com` |
 | CIMD URL | `{APP_BASE_URL}/oauth-client` | Same path on that domain, or CDN/static host; set `OAUTH_CLIENT_ID` if served elsewhere |
@@ -231,7 +231,7 @@ Plain `http://127.0.0.1` **will fail** authorize with `Invalid client_id paramet
 
 ### First: there is no PostHog `client_secret` in this design
 
-This POC uses **CIMD + PKCE** as a **public OAuth client**:
+This lab uses **CIMD + PKCE** as a **public OAuth client**:
 
 | Item | Secret? | Notes |
 | --- | --- | --- |
@@ -256,7 +256,7 @@ What you **do** receive after authorization (these are the real secrets to prote
 
 ---
 
-### What the POC does today (baseline to keep)
+### What this lab does today (baseline to keep)
 
 ```
 OAuth callback / refresh / project sync

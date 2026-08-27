@@ -261,7 +261,7 @@ def _handle_signal(_signum: int, _frame: object) -> None:
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Start the PostHog connect POC. Use --tunnel only when you need OAuth.",
+        description="Start the Helix measurement lab. Use --tunnel only when you need OAuth.",
     )
     parser.add_argument(
         "--tunnel",

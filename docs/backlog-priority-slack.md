@@ -1,5 +1,7 @@
 # Helix backlog — proposed priority
 
+This repo is the **measurement lab** for the P0 tickets below (honest KPI numbers, surfaces, catalogue, chart bind). Helix (`../helix`) owns onboarding chat and KPI suggestion. The **KPI library** and **authoring brief** are the measurement source of truth — not old Drive Phase 1/2 PRD dumps.
+
 Items are in the order we need them handled. Links go to Plane.
 
 ---

@@ -1,6 +1,6 @@
 # PostHog: what data you can fetch, formats, and features
 
-Reference for pulling analytics and product data from PostHog after OAuth (or with a personal / project API key). This Connect POC stores `pha_` / `phr_` for later REST reads and `phc_` for SDK capture; it does **not** call product-data endpoints yet.
+Reference for pulling analytics and product data from PostHog after OAuth (or with a personal / project API key). This lab stores `pha_` / `phr_` for REST and HogQL (`/api/explore/*`) and `phc_` for SDK capture.
 
 **Primary online docs**
 
@@ -25,7 +25,7 @@ Reference for pulling analytics and product data from PostHog after OAuth (or wi
 | EU Cloud | `https://eu.posthog.com` | `https://eu.i.posthog.com` |
 | Self-hosted | Your instance URL | Same host (typically) |
 
-This POC stores the connection’s `api_host` after OAuth so you call the correct region.
+This app stores the connection’s `api_host` after OAuth so you call the correct region.
 
 ---
 
@@ -35,7 +35,7 @@ There are three auth modes for **private** APIs (anything that reads insights, p
 
 | Method | Token prefix | Best for | Docs |
 | --- | --- | --- | --- |
-| **OAuth access token** | `pha_` (+ refresh `phr_`) | Apps other users connect (this POC) | [OAuth](https://posthog.com/docs/api/oauth) |
+| **OAuth access token** | `pha_` (+ refresh `phr_`) | Apps other users connect (this lab) | [OAuth](https://posthog.com/docs/api/oauth) |
 | **Personal API key** | `phx_` | Your own scripts / automations | [API overview](https://posthog.com/docs/api) |
 | **Project secret API key** | `phs_` | Server-to-server, not tied to a user (e.g. Endpoints) | [API overview](https://posthog.com/docs/api) |
 
@@ -47,7 +47,7 @@ Authorization: Bearer <pha_… or phx_… or phs_…>
 
 **Project API key** (`phc_…`) is for **public** capture / flag evaluation (`/i/v0/e`, `/flags`), not for private analytics reads.
 
-### Scopes this POC requests
+### Scopes this lab requests
 
 From `app/config.py` via `get_oauth_scopes()`: **every** scope in PostHog’s live
 [`scopes_supported`](https://oauth.posthog.com/.well-known/oauth-authorization-server)
@@ -150,7 +150,7 @@ Always **JSON**. Shape depends on `kind`, but commonly includes:
 - **240 / minute**
 - Higher limits / productized APIs: PostHog’s **Endpoints** product (see API overview); for bulk volume use batch exports.
 
-### Example (OAuth token from this POC)
+### Example (OAuth token from this lab)
 
 ```bash
 curl -X POST "$API_HOST/api/projects/$PROJECT_ID/query/" \
@@ -271,7 +271,7 @@ Scopes exist for many more areas (see OAuth `scopes_supported`), including:
 
 Treat OpenAPI as the source of truth for exact paths and payloads.
 
-### Org / project metadata (already used by this POC)
+### Org / project metadata (already used by this lab)
 
 | Call | Purpose |
 | --- | --- |
@@ -396,7 +396,7 @@ Limits are **per team/organization**, shared across keys and users.
 
 ---
 
-## 9. Mapping to this Connect POC
+## 9. Mapping to this lab
 
 | Stored credential | Use when fetching |
 | --- | --- |
@@ -407,7 +407,7 @@ Limits are **per team/organization**, shared across keys and users.
 
 Current OAuth scopes request **all** PostHog `scopes_supported` (read + write). After changing scopes, **re-authorize** so the stored token reflects the new grant.
 
-Helper already intended for future reads: `get_valid_access_token()` in `app/services/connections.py`.
+Reads go through `get_valid_access_token()` in `app/services/connections.py`.
 
 ---
 

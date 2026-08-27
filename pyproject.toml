@@ -1,7 +1,7 @@
 [project]
 name = "posthog-connect-poc"
 version = "0.1.0"
-description = "Minimal PostHog OAuth connect POC (CIMD + PKCE + SQLite)"
+description = "Helix measurement lab: PostHog OAuth (CIMD + PKCE) plus KPI / HogQL playground"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
