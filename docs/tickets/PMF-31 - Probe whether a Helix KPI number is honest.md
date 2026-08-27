@@ -1,20 +1,24 @@
-# Probe whether a Helix KPI number is honest
+# PMF-31: Probe whether a Helix KPI number is honest
 
-After PostHog is connected, Helix may show a KPI card with a live %. This ticket decides whether that number is a real person-level measure, a shaky proxy, or something we must not paint.
+This is Helix’s **data-integrity subsystem**. It keeps running in the background after PostHog is connected (on connect, after we instrument, and on a schedule) and checks whether the live data is actually what the KPI cards need. If we then paint a live % we cannot stand behind, we become the thing that lied.
+
+The probes below are **one targeted slice** — what we already tripped over on Nitrostack (identify, id shape, overlap, volume, unit, post-identify). More **generic** capabilities get added as we hit new failure modes. Do not freeze this ticket as “the” analytics QA spec.
+
+After PostHog is connected, a KPI card may show a live %. This subsystem decides whether that number is a real person-level measure, a shaky proxy, or something we must not paint.
 
 **Nitrostack** is the customer replay. Event names exist. Formulas hydrate. The number looks live — and still lies: almost nobody is identified, CLI and Studio IDs never overlap, and unique-user “deploy success” hits 100% while attempt-level is ~78%.
 
 This ticket owns **probes** (one HogQL job each) and **Fold** (the step that turns probe rows into `ok` / `proxy` / `blocked`). Chart-pipeline Classify and Helix Present subscribe to that verdict.
 
-It does **not** catalog dashboards, bind insights, or write PostHog charts. Nobody here creates a waiting funnel or duplicates a unit — that’s `helix-bind-posthog-charts-to-kpis.md`.
+It does **not** catalog dashboards, bind insights, or write PostHog charts. Nobody here creates a waiting funnel or duplicates a unit — that’s `PMF-33`.
 
 Do this as **separate probe jobs plus Fold** — not one step that “looks at PostHog.” Probes and Fold are deterministic. A model does not pick `ok` / `proxy` / `blocked`.
 
 Related:
 
-- `helix-onboarding-surfaces-identity-kpis.md` / `onbaordingchatflowog.md` — onboarding must not suggest a funnel we cannot join.
-- `helix-map-kpi-roles-to-event-catalogue.md` — binding a role to an event does not make the number honest.
-- `helix-bind-posthog-charts-to-kpis.md` — Classify **reads** Fold (`ok` / `proxy` / `blocked`).
+- `PMF-30` — onboarding must not suggest a funnel we cannot join.
+- `PMF-32` — binding a role to an event does not make the number honest.
+- `PMF-33` — Classify **reads** Fold (`ok` / `proxy` / `blocked`).
 
 Onboarding chat cannot watch production. People will connect existing telemetry (years of anonymous CLI ids). We’ll also instrument and still miss `identify()`. If we then paint a live % on a card, we become the thing that lied.
 
@@ -53,7 +57,7 @@ Not a second onboarding interviewer. Query PostHog (HogQL) first. Fold emits the
 
 Fold does **not** say “skip CreateWaiting.” `blocked` still means no fake live %. The chart pipeline may still write an empty honest insight.
 
-Runs when they connect PostHog, after we instrument, and on a schedule. Existing data is the main case.
+Runs when they connect PostHog, after we instrument, and on a schedule — that is the background loop, not a one-shot at onboard. Existing data is the main case.
 
 ---
 
@@ -109,9 +113,9 @@ Rule of thumb: overlap fail or junk denominator on a *rate* → `blocked`. Ident
 
 ## Probes stay an open set
 
-Starting list above is **what we actually tripped over** on Nitrostack + this playground. Next customer will break something else (bots, timezone, duplicate web pixels, identify-but-wrong-id, group analytics as people, …).
+The starting list above is **one identified, targeted capability set** — what we actually tripped over on Nitrostack + this playground. It is not the whole subsystem.
 
-Add a probe job. Point it at Fold. Don’t freeze this as “the” analytics QA spec. Don’t dump the new check into Fold.
+Next customer will break something else (bots, timezone, duplicate web pixels, identify-but-wrong-id, group analytics as people, …). Add a probe job. Point it at Fold. More generic checks belong here later. Don’t freeze this as “the” analytics QA spec. Don’t dump the new check into Fold.
 
 A model may **draft** that new HogQL probe after we trip a failure. Shipping it is still “add a probe, point it at Fold” — Fold does not invent checks at runtime. A model may also turn Fold’s coded why into a sentence on the card. It must not upgrade `blocked` to `ok`.
 
@@ -119,6 +123,7 @@ A model may **draft** that new HogQL probe after we trip a failure. Shipping it 
 
 ## Acceptance
 
+- This is a standing integrity subsystem, not a one-shot. New generic probes can be added without rewriting Fold.
 - IdentifyRate, IdShape, Overlap, VolumeSanity, Unit, PostIdentify (and later probes) are separate. Fold is separate.
 - Verdicts are rules + HogQL. A model may phrase the why or draft a later probe; it does not change `ok` / `proxy` / `blocked`.
 - No job in this pipeline writes PostHog insights or Helix bindings.

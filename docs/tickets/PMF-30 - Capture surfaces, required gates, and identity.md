@@ -1,4 +1,4 @@
-# Capture surfaces, required gates, and identity before cross-product KPIs
+# PMF-30: Capture surfaces, required gates, and identity before cross-product KPIs
 
 **Type:** Helix onboarding / KPI suggestion  
 **Priority:** High — suggested rates can look live while measuring two unjoined populations  

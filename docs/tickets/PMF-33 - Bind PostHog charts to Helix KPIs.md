@@ -1,18 +1,18 @@
-# Bind PostHog charts to Helix KPIs
+# PMF-33: Bind PostHog charts to Helix KPIs
 
 After PostHog is connected, Helix should show this customer’s KPI cards with real charts — or empty / waiting cards. Never a live number we cannot stand behind.
 
 **Nitrostack** is the customer replay this ticket is written against. Their boards already exist. Some charts use the right events with the wrong math (unique people instead of attempts). Some look like conversion but divide unique CLI users by unique Studio users — those IDs are not the same people.
 
-This ticket owns finding, classifying, creating, binding, and presenting charts. It does **not** run integrity probes. Classify **reads** `ok` / `proxy` / `blocked` from `helix-data-integrity-agent.md`. That work is a sibling, not a step in this pipeline.
+This ticket owns finding, classifying, creating, binding, and presenting charts. It does **not** run integrity probes. Classify **reads** `ok` / `proxy` / `blocked` from `PMF-31`. That work is a sibling, not a step in this pipeline.
 
 Do this as **nine small jobs, one each** — not one blob that “does PostHog.” Nothing catalogs *and* writes *and* paints the Helix card. “Agent” here means a bounded step, not a model. The path that binds and writes is deterministic.
 
 Related:
 
-- `helix-onboarding-surfaces-identity-kpis.md` / `onbaordingchatflowog.md` — onboarding must not suggest a funnel we cannot join.
-- `helix-map-kpi-roles-to-event-catalogue.md` — playbook roles (`activated_users`) must be bound to catalogue events before this pipeline has a measure spec.
-- `helix-data-integrity-agent.md` — do not paint a live % when the data is junk.
+- `PMF-30` — onboarding must not suggest a funnel we cannot join.
+- `PMF-32` — playbook roles (`activated_users`) must be bound to catalogue events before this pipeline has a measure spec.
+- `PMF-31` — do not paint a live % when the data is junk.
 
 We are not building a second PostHog. Helix shows the Helix KPI set. Everything else stays behind a deep link.
 

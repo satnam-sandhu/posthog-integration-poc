@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Helix backlog — proposed priority</title>
+  <style>
+    body {
+      font-family: Slack-Lato, Lato, "Segoe UI", Helvetica, Arial, sans-serif;
+      font-size: 15px;
+      line-height: 1.5;
+      color: #1d1c1d;
+      max-width: 720px;
+      margin: 32px auto;
+      padding: 0 24px 64px;
+    }
+    h1 { font-size: 22px; margin-bottom: 8px; }
+    h2 { font-size: 18px; margin-top: 28px; }
+    p, li { margin: 6px 0; }
+    a { color: #1264a3; }
+    .hint {
+      background: #fff6d6;
+      border: 1px solid #ead48a;
+      padding: 12px 14px;
+      border-radius: 8px;
+      margin-bottom: 24px;
+    }
+  </style>
+</head>
+<body>
+  <p class="hint"><b>Copy into Slack canvas:</b> click once in this page, press Ctrl+A, then Ctrl+C. Open the canvas, Ctrl+V. Skip this yellow box when selecting if you can — or delete it after paste.</p>
+
+  <h1>Helix backlog — proposed priority</h1>
+  <p>Items are in the order we need them handled. Links go to Plane.</p>
+
+  <h2>P0 — Do these first, in this order</h2>
+  <ol>
+    <li>
+      <p><b><a href="https://weplane.app.nitrocloud.ai/wekanproducts/browse/PMF-2/">PMF-2</a> — KPI generation (ongoing)</b></p>
+      <p>Synthesize onboarding + repo + website into grounded KPI suggestions from the curated library — not generic or untrackable metrics.</p>
+      <p>This is <b>in progress</b> and stays open as we keep tightening the library and how suggestion uses it.</p>
+      <p><b>KPI library (single source of truth):</b> <a href="https://docs.google.com/document/d/1nUgbLu8b4a05gGFmP2NIjzJMSK2C7ct5/edit?usp=sharing&amp;ouid=113170119175818123902&amp;rtpof=true&amp;sd=true">KPI library</a> — this is what the ingest pipeline turns into JSON, then vectors. Edit this document; that is the library.</p>
+      <p><b>Authoring brief:</b> <a href="https://docs.google.com/document/d/1XrlWJCiuBRX2zNk66naVwDbR-KxWQZj6/edit?usp=sharing&amp;ouid=113170119175818123902&amp;rtpof=true&amp;sd=true">KPI library authoring brief</a> — how to write entries.</p>
+      <p>If you change <b>structure or keys</b> in the library (fields, types, tags), update the authoring brief in the same change <b>and tell the engineers</b>. The pipeline and Helix code assume those keys.</p>
+    </li>
+    <li>
+      <p><b><a href="https://weplane.app.nitrocloud.ai/wekanproducts/browse/PMF-29/">PMF-29</a> — One Helix project, many PostHog projects</b></p>
+      <p>A product like Nitrostack is CLI + Studio + Web. Helix must attach every PostHog project to one Helix project, not pick a single one.</p>
+    </li>
+    <li>
+      <p><b><a href="https://weplane.app.nitrocloud.ai/wekanproducts/browse/PMF-30/">PMF-30</a> — Capture surfaces, required gates, and identity</b></p>
+      <p>Onboarding must name surfaces, which steps are required to activate, and whether identity joins across them — otherwise KPI suggestion invents fake funnels (e.g. CLI unique ÷ Studio unique).</p>
+    </li>
+    <li>
+      <p><b><a href="https://weplane.app.nitrocloud.ai/wekanproducts/browse/PMF-32/">PMF-32</a> — Map playbook KPI roles to events that actually fire</b></p>
+      <p>Parent. A playbook formula (<code>activated_users / new_users</code>) is not a measure until those roles are bound to real captures.</p>
+      <ul>
+        <li><b><a href="https://weplane.app.nitrocloud.ai/wekanproducts/browse/PMF-34/">PMF-34</a> — Catalogue the repo and plan missing instrumentation</b> (child, before KPI suggestion)</li>
+        <li><b><a href="https://weplane.app.nitrocloud.ai/wekanproducts/browse/PMF-35/">PMF-35</a> — Bind playbook roles and raise the instrumentation PR</b> (child, after KPI suggestion)</li>
+      </ul>
+    </li>
+  </ol>
+
+  <h2>P1 — Normal</h2>
+  <ul>
+    <li>
+      <b><a href="https://weplane.app.nitrocloud.ai/wekanproducts/browse/PMF-23/">PMF-23</a> — Chat file upload</b><br />
+      Drag-and-drop files into chat for analysis / context.
+    </li>
+    <li>
+      <b><a href="https://weplane.app.nitrocloud.ai/wekanproducts/browse/PMF-24/">PMF-24</a> — Repository context validation</b><br />
+      Check the connected repo actually matches the product before deeper analysis.
+    </li>
+  </ul>
+
+  <h2>P2 — Lowest</h2>
+  <ul>
+    <li>
+      <b><a href="https://weplane.app.nitrocloud.ai/wekanproducts/browse/PMF-25/">PMF-25</a> — User journey deep dive</b><br />
+      Go deeper on the journey when repo / product context does not match.
+    </li>
+    <li>
+      <b><a href="https://weplane.app.nitrocloud.ai/wekanproducts/browse/PMF-26/">PMF-26</a> — Reduce chat turn time</b><br />
+      Make chat responses feel faster.
+    </li>
+    <li>
+      <b><a href="https://weplane.app.nitrocloud.ai/wekanproducts/browse/PMF-27/">PMF-27</a> — Natural language selection options</b><br />
+      Predefined choices so users are not typing every request.
+    </li>
+    <li>
+      <b><a href="https://weplane.app.nitrocloud.ai/wekanproducts/browse/PMF-28/">PMF-28</a> — Voice chat support</b><br />
+      Voice in addition to text.
+    </li>
+    <li>
+      <b><a href="https://weplane.app.nitrocloud.ai/wekanproducts/browse/PMF-31/">PMF-31</a> — Probe whether a Helix KPI number is honest</b><br />
+      After PostHog is connected, decide if a live % is real, a proxy, or must not be painted.
+    </li>
+    <li>
+      <b><a href="https://weplane.app.nitrocloud.ai/wekanproducts/browse/PMF-33/">PMF-33</a> — Bind PostHog charts to Helix KPIs</b><br />
+      Find / classify / create / bind charts to KPI cards. Depends on a measure spec from PMF-32/35.
+    </li>
+  </ul>
+</body>
+</html>

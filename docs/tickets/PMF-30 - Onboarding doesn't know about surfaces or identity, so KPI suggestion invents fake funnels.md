@@ -1,4 +1,4 @@
-# Onboarding doesn't know about surfaces / identity, so KPI suggestion invents fake funnels
+# PMF-30: Onboarding doesn't know about surfaces / identity, so KPI suggestion invents fake funnels
 
 Went through nitrostack end to end (project `d2e2dd3f-c078-462f-8fed-a5ec719c584f`, session `419f5065-efc5-4a80-9679-d60912276664`, kpi version `7a505b6f-3e9e-4d6f-b706-f139492a0996`). The cards look specific. The maths is wrong.
 
@@ -57,7 +57,7 @@ Don't rip up the slot order. Make funnel/activation actually structured, then do
 
 Replay bar: same nitrostack answers should not spit out four fake conversion rates. Download→deploy and time-to-deploy stay blocked until they actually identify.
 
-Related: `helix-map-kpi-roles-to-event-catalogue.md` — even a well-structured funnel still needs playbook roles bound to events that fire.
+Related: `PMF-32` — even a well-structured funnel still needs playbook roles bound to events that fire.
 
 ## Not this ticket
 
