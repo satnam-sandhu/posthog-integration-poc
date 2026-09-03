@@ -179,6 +179,8 @@ async def build_kpi_dashboard(tenant_id: str) -> dict[str, Any]:
         "latency": insights.get("latency"),
         "insight_window_days": insights.get("window_days"),
         "ph_charts": bound.get("extras") or [],
+        "next_actions": insights.get("next_actions")
+        or {"tracking": [], "product": []},
     }
 
 

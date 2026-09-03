@@ -41,6 +41,16 @@ async def build_insights(
     trust = _trust_checks(probed, overlap, extra_volume, cards)
     briefing = _briefing(probed, overlap, trust, extra_volume, latency_row, cards)
     enriched = [_enrich_card(card, probed, overlap) for card in cards]
+    actions = _next_actions(trust, enriched)
+    try_by_order = {
+        row.get("kpi_sort_order"): row.get("action")
+        for row in actions["product"]
+        if row.get("severity") == "ready"
+    }
+    for card in enriched:
+        action = try_by_order.get(card.get("sort_order"))
+        if action:
+            card["try_next"] = action
     census = [{k: v for k, v in row.items() if k != "_hashes"} for row in probed]
 
     return {
@@ -53,6 +63,7 @@ async def build_insights(
         "volume_checks": extra_volume,
         "latency": latency_row,
         "cards": enriched,
+        "next_actions": actions,
     }
 
 
@@ -582,6 +593,197 @@ def _enrich_card(
     if next_step:
         out["next_step"] = next_step
     return out
+
+
+def _card_kind(card: dict[str, Any]) -> str:
+    if card.get("confidence") == "proxy":
+        return "estimate"
+    if card.get("status") == "live" and card.get("confidence") != "proxy":
+        return "ready"
+    return "paused"
+
+
+def _next_actions(
+    trust: list[dict[str, Any]],
+    cards: list[dict[str, Any]],
+) -> dict[str, list[dict[str, Any]]]:
+    tracking = [
+        row
+        for check in trust
+        if check.get("status") in {"blocked", "proxy"}
+        for row in [_tracking_action(check, cards)]
+        if row
+    ]
+    product = []
+    for card in cards:
+        kind = _card_kind(card)
+        if kind not in {"ready", "estimate"}:
+            continue
+        row = _product_action(card, kind)
+        if row:
+            product.append(row)
+    product.sort(key=lambda r: 0 if r.get("severity") == "ready" else 1)
+    return {"tracking": tracking, "product": product}
+
+
+def _tracking_action(
+    check: dict[str, Any],
+    cards: list[dict[str, Any]],
+) -> dict[str, Any] | None:
+    cid = str(check.get("id") or "")
+    copy = _tracking_copy(cid, check)
+    if not copy:
+        return None
+    return {
+        "id": cid,
+        "severity": "blocked" if check.get("status") == "blocked" else "watch",
+        "title": copy["title"],
+        "evidence": check.get("detail") or "",
+        "hypothesis": copy["hypothesis"],
+        "action": copy["action"],
+        "unblocks": _unblocks(cards, copy["needles"]),
+    }
+
+
+def _tracking_copy(cid: str, check: dict[str, Any]) -> dict[str, Any] | None:
+    label = str(check.get("label") or cid)
+    if cid == "identity_join":
+        return {
+            "title": "Keep every rate inside one surface",
+            "hypothesis": (
+                "CLI, Studio, and Web mint different distinct_ids. "
+                "A cross-product % is two headcounts, not a funnel."
+            ),
+            "action": (
+                "Identify on Studio login and pass a shared person key into CLI, "
+                "or leave download→deploy paused."
+            ),
+            "needles": ("download", "funnel", "completion", "time", "join", "cli"),
+        }
+    if cid == "identify_rate":
+        return {
+            "title": "Call identify() after Studio login",
+            "hypothesis": (
+                "Deploy is login-gated, but the activation event is still mostly anonymous. "
+                "Person-level KPIs cannot be trusted until identify fires."
+            ),
+            "action": "Instrument identify() on Studio auth. Do not paint person rates until it does.",
+            "needles": ("unique", "person", "census", "deploy", "activation"),
+        }
+    if cid == "install_underfired":
+        return {
+            "title": "Stop using install as the download denominator",
+            "hypothesis": "Install barely fires while CLI builds have far more uniques, so install is under-captured.",
+            "action": "Capture a real install/download event, or keep download→deploy unbound.",
+            "needles": ("install", "download"),
+        }
+    if cid.startswith("id_shape_"):
+        return {
+            "title": f"Do not treat {label.split('·')[-1].strip() or 'this surface'} ids as people",
+            "hypothesis": (
+                "Top distinct_ids look like machine or session junk. "
+                "Reinstall likely creates a new “user.”"
+            ),
+            "action": "Identify a stable person key on this surface, or report event volume instead of uniques.",
+            "needles": ("cli", "unique", "people"),
+        }
+    if cid.startswith("concentration_"):
+        surface = label.split("·")[-1].strip() or "this surface"
+        return {
+            "title": f"Check the heavy distinct_id on {surface}",
+            "hypothesis": (
+                "One id is a large share of volume. Uniques may be a bot, shared machine, or power user."
+            ),
+            "action": f"Inspect that {surface} distinct_id before using uniques as a people census.",
+            "needles": (surface.lower(),),
+        }
+    return None
+
+
+def _unblocks(cards: list[dict[str, Any]], needles: tuple[str, ...]) -> list[str]:
+    names: list[str] = []
+    for card in cards:
+        if _card_kind(card) != "paused":
+            continue
+        blob = " ".join(
+            str(card.get(k) or "")
+            for k in ("name", "rationale", "detail", "next_step")
+        ).lower()
+        if any(n.lower() in blob for n in needles):
+            name = str(card.get("name") or "")
+            if name:
+                names.append(name)
+    return names
+
+
+def _product_action(card: dict[str, Any], kind: str) -> dict[str, Any]:
+    name = str(card.get("name") or "KPI")
+    bits = {
+        str(b.get("kind")): str(b.get("text") or "")
+        for b in (card.get("insights") or [])
+        if isinstance(b, dict)
+    }
+    evidence = bits.get("unit") or bits.get("trend") or card.get("rationale") or ""
+    if kind == "estimate":
+        return {
+            "id": f"kpi-{card.get('sort_order')}",
+            "severity": "estimate",
+            "title": f'Treat "{name}" as directional',
+            "evidence": evidence or str(card.get("display") or ""),
+            "hypothesis": (
+                card.get("rationale")
+                or "This card uses a proxy (unjoined populations or intent, not the playbook event)."
+            ),
+            "action": card.get("next_step")
+            or "Do not run an experiment on this card until identity joins or the real event exists.",
+            "kpi_name": name,
+            "kpi_sort_order": card.get("sort_order"),
+            "display": card.get("display"),
+            "unit_note": "directional",
+        }
+
+    measure = card.get("measure")
+    if measure == "event_rate":
+        hypothesis = (
+            "A person can fail then succeed. Unique-user “success” hides failed attempts."
+        )
+        action = (
+            "Reduce failed Studio uploads. Primary metric: this attempt rate, "
+            "not unique-user success."
+        )
+        title = f'"{name}" is the honest attempt rate'
+    elif measure == "uniq":
+        hypothesis = bits.get("concentration") or (
+            "This is unique people on the activation event in one PostHog project."
+        )
+        action = (
+            "Get more logged-in people to a first successful deploy. "
+            "Do not divide this census by CLI uniques."
+        )
+        title = f'Watch "{name}" as the activation census'
+    elif measure == "events_per_user":
+        hypothesis = (
+            "Frequency on the activation surface. Concentration on one id can inflate it."
+        )
+        action = "If frequency drops, inspect failed retries vs fewer people shipping."
+        title = f'Watch frequency on "{name}"'
+    else:
+        hypothesis = str(card.get("rationale") or "Live number on a bound event in one project.")
+        action = "Treat this as the primary metric for any product change on this surface."
+
+
+    return {
+        "id": f"kpi-{card.get('sort_order')}",
+        "severity": "ready",
+        "title": title,
+        "evidence": evidence or str(card.get("display") or ""),
+        "hypothesis": hypothesis,
+        "action": action,
+        "kpi_name": name,
+        "kpi_sort_order": card.get("sort_order"),
+        "display": card.get("display"),
+        "unit_note": "attempts" if measure == "event_rate" else (card.get("unit") or ""),
+    }
 
 
 async def _hogql_first(

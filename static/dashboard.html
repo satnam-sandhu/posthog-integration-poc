@@ -3,169 +3,386 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>KPI dashboard</title>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap-grid.min.css" />
+  <title>Helix · Metrics</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"></script>
   <style>
     :root {
-      --bg: #0f1419;
-      --panel: #1a222c;
+      --bg: #0b0f14;
+      --bg-elev: #121820;
+      --panel: #161e27;
+      --panel-2: #1c2630;
       --text: #e8eef5;
-      --muted: #9aa8b6;
-      --accent: #1d4ed8;
-      --ok: #22c55e;
-      --warn: #eab308;
-      --err: #f97316;
-      --bad: #ef4444;
-      --border: #2a3542;
+      --muted: #8b9aab;
+      --faint: #6b7a8a;
+      --line: #2a3542;
+      --accent: #3b82f6;
+      --accent-2: #1d4ed8;
+      --ok: #34d399;
+      --ok-bg: color-mix(in srgb, #34d399 12%, transparent);
+      --warn: #fbbf24;
+      --warn-bg: color-mix(in srgb, #fbbf24 12%, transparent);
+      --bad: #fb7185;
+      --bad-bg: color-mix(in srgb, #fb7185 12%, transparent);
       --sans: "IBM Plex Sans", "Segoe UI", sans-serif;
+      --radius: 12px;
+      --shadow: 0 1px 0 rgba(255,255,255,0.04) inset, 0 12px 40px rgba(0,0,0,0.28);
     }
     [x-cloak] { display: none !important; }
     * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
     body {
-      margin: 0;
-      min-height: 100vh;
       font-family: var(--sans);
       color: var(--text);
       background:
-        radial-gradient(1200px 600px at 10% -10%, #1e3a5f 0%, transparent 55%),
+        radial-gradient(900px 420px at 8% -8%, #1e3a5f55 0%, transparent 55%),
         var(--bg);
     }
-    h1 { margin: 0; font-size: 1.15rem; letter-spacing: -0.02em; }
-    .crumb { color: var(--muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
-    a.btn, button {
+    a { color: inherit; }
+    button {
       appearance: none;
-      border: 0;
-      border-radius: 8px;
-      padding: 0.5rem 0.8rem;
-      font: 600 0.8rem var(--sans);
+      font: inherit;
       cursor: pointer;
-      text-decoration: none;
-      color: white;
-      background: var(--accent);
+      color: inherit;
+      background: none;
+      border: 0;
     }
-    a.btn.secondary, button.secondary {
-      background: transparent;
-      color: var(--text);
-      border: 1px solid var(--border);
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .app {
+      display: grid;
+      grid-template-columns: 220px minmax(0, 1fr);
+      min-height: 100vh;
     }
-    button:disabled { opacity: 0.5; }
-    .status {
-      padding: 0.55rem 0.75rem;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: #12181f;
-      font-size: 0.85rem;
-    }
-    .status.err { color: #fecaca; border-color: color-mix(in srgb, var(--bad) 50%, var(--border)); }
-    h2.section {
-      margin: 1.15rem 0 0.45rem;
-      font-size: 0.68rem;
-      font-weight: 700;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      color: var(--muted);
-    }
-    article.tile {
-      background: color-mix(in srgb, var(--panel) 92%, transparent);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 0.75rem 0.85rem 0.8rem;
+    .nav {
+      border-right: 1px solid var(--line);
+      background: color-mix(in srgb, var(--bg-elev) 88%, transparent);
+      padding: 1.15rem 0.9rem;
       display: flex;
       flex-direction: column;
-      gap: 0.28rem;
-      min-width: 0;
-      height: 100%;
+      gap: 1.25rem;
     }
-    article.tile.star { border-color: color-mix(in srgb, var(--ok) 45%, var(--border)); }
-    article.tile.proxy { opacity: 0.75; }
-    article.tile.blocked { border-style: dashed; opacity: 0.7; }
-    article.tile.ok-edge { border-color: color-mix(in srgb, var(--ok) 40%, var(--border)); }
-    article.tile.warn-edge { border-color: color-mix(in srgb, var(--warn) 45%, var(--border)); }
-    article.tile.bad-edge { border-color: color-mix(in srgb, var(--err) 50%, var(--border)); }
-    .k { font-size: 0.72rem; color: var(--muted); letter-spacing: 0.04em; text-transform: uppercase; }
-    .n {
-      font-size: 1.65rem;
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      padding: 0.15rem 0.4rem;
+      text-decoration: none;
+    }
+    .mark {
+      width: 1.7rem;
+      height: 1.7rem;
+      border-radius: 7px;
+      background: linear-gradient(145deg, #60a5fa, var(--accent-2));
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 0.85rem;
+    }
+    .brand b { font-size: 0.95rem; letter-spacing: -0.02em; }
+    .brand span { display: block; color: var(--muted); font-size: 0.72rem; font-weight: 500; }
+    .nav-links { display: grid; gap: 0.2rem; }
+    .nav-links a, .nav-links button {
+      text-align: left;
+      text-decoration: none;
+      padding: 0.5rem 0.65rem;
+      border-radius: 8px;
+      font-size: 0.86rem;
+      font-weight: 500;
+      color: var(--muted);
+    }
+    .nav-links a:hover, .nav-links button:hover { background: var(--panel); color: var(--text); }
+    .nav-links .on { background: var(--panel); color: var(--text); }
+    .nav-foot { margin-top: auto; display: grid; gap: 0.45rem; }
+    .nav-foot a {
+      font-size: 0.8rem;
+      color: var(--muted);
+      text-decoration: none;
+      padding: 0.4rem 0.65rem;
+    }
+
+    .main { min-width: 0; }
+    .top {
+      display: flex;
+      align-items: center;
+      gap: 0.85rem;
+      padding: 1rem 1.4rem;
+      border-bottom: 1px solid var(--line);
+      background: color-mix(in srgb, var(--bg) 70%, transparent);
+      position: sticky;
+      top: 0;
+      z-index: 4;
+      backdrop-filter: blur(10px);
+    }
+    .top h1 { margin: 0; font-size: 1.05rem; letter-spacing: -0.03em; }
+    .crumb { color: var(--muted); font-size: 0.78rem; }
+    .grow { flex: 1; }
+    .src {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+    }
+    .pill {
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--muted);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 0.18rem 0.55rem;
+      background: var(--panel);
+    }
+    .btn {
+      border-radius: 8px;
+      padding: 0.42rem 0.75rem;
+      font-size: 0.8rem;
+      font-weight: 600;
+      background: var(--accent-2);
+      color: #fff;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+    .btn.ghost {
+      background: transparent;
+      border: 1px solid var(--line);
+      color: var(--text);
+    }
+
+    .page { padding: 1.15rem 1.4rem 2.5rem; max-width: 1240px; }
+    .status {
+      padding: 0.9rem 1rem;
+      border-radius: var(--radius);
+      border: 1px solid var(--line);
+      background: var(--panel);
+    }
+    .status.err { color: #fecaca; border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
+
+    .banner {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--panel);
+      overflow: hidden;
+      box-shadow: var(--shadow);
+    }
+    .banner.warn { border-color: color-mix(in srgb, var(--warn) 40%, var(--line)); }
+    .banner.bad { border-color: color-mix(in srgb, var(--bad) 40%, var(--line)); }
+    .banner.ok { border-color: color-mix(in srgb, var(--ok) 35%, var(--line)); }
+    .banner-head {
+      width: 100%;
+      display: flex;
+      align-items: flex-start;
+      gap: 0.85rem;
+      padding: 0.95rem 1.05rem;
+      text-align: left;
+    }
+    .banner-head h2 { margin: 0; font-size: 0.92rem; }
+    .banner-head p { margin: 0.2rem 0 0; color: var(--muted); font-size: 0.82rem; line-height: 1.4; }
+    .counts { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-left: auto; }
+    .counts b {
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 0.2rem 0.5rem;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+    }
+    .counts .paused { color: var(--bad); background: var(--bad-bg); }
+    .counts .est { color: var(--warn); background: var(--warn-bg); }
+    .counts .ready { color: var(--ok); background: var(--ok-bg); }
+    .chev { color: var(--faint); margin-top: 0.15rem; }
+    .checks {
+      display: grid;
+      gap: 0.45rem;
+      padding: 0 1.05rem 1.05rem;
+    }
+    .check {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 0.55rem 0.7rem;
+      padding: 0.7rem 0.8rem;
+      border-radius: 10px;
+      background: var(--bg-elev);
+      border: 1px solid var(--line);
+    }
+    .check p { margin: 0.15rem 0 0; color: var(--muted); font-size: 0.78rem; line-height: 1.4; }
+    .check strong { font-size: 0.82rem; }
+
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.85rem;
+      align-items: start;
+    }
+    .action-col {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 0.85rem 0.9rem 0.95rem;
+      min-width: 0;
+      box-shadow: var(--shadow);
+    }
+    .action-col h3 { margin: 0; font-size: 0.88rem; }
+    .action-col > p { margin: 0.25rem 0 0.7rem; color: var(--muted); font-size: 0.76rem; line-height: 1.4; }
+    .action {
+      display: grid;
+      gap: 0.35rem;
+      padding: 0.75rem 0.8rem;
+      border-radius: 10px;
+      background: var(--bg-elev);
+      border: 1px solid var(--line);
+      text-align: left;
+      width: 100%;
+      margin-bottom: 0.5rem;
+    }
+    .action:last-child { margin-bottom: 0; }
+    .action.clickable:hover { border-color: #3d4c5c; }
+    .action .ah {
+      display: flex;
+      justify-content: space-between;
+      gap: 0.5rem;
+      align-items: flex-start;
+    }
+    .action strong { font-size: 0.82rem; line-height: 1.3; }
+    .action .ev, .action .hy, .action .do {
+      margin: 0;
+      font-size: 0.76rem;
+      line-height: 1.4;
+      color: var(--muted);
+    }
+    .action .do { color: var(--text); }
+    .action .k { font-size: 0.68rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--faint); }
+    .unblocks { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+    .unblocks span {
+      font-size: 0.68rem;
+      color: var(--muted);
+      border: 1px dashed var(--line);
+      border-radius: 999px;
+      padding: 0.12rem 0.45rem;
+    }
+    .empty-col { margin: 0; color: var(--faint); font-size: 0.78rem; line-height: 1.45; }
+
+    .sec {
+      margin-top: 1.6rem;
+    }
+    .sec-h {
+      display: flex;
+      align-items: baseline;
+      gap: 0.75rem;
+      margin-bottom: 0.7rem;
+    }
+    .sec-h h2 { margin: 0; font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--faint); }
+    .sec-h p { margin: 0; color: var(--muted); font-size: 0.78rem; }
+
+    .products {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.7rem;
+    }
+    .product {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 0.9rem 1rem;
+      min-width: 0;
+    }
+    .product.star { border-color: color-mix(in srgb, var(--ok) 35%, var(--line)); }
+    .product .k { color: var(--muted); font-size: 0.75rem; font-weight: 600; }
+    .product .n { font-size: 1.55rem; font-weight: 700; letter-spacing: -0.04em; margin: 0.2rem 0; }
+    .product .meta { color: var(--muted); font-size: 0.75rem; display: flex; gap: 0.55rem; flex-wrap: wrap; }
+    .idbar { height: 4px; border-radius: 99px; background: #0c1015; overflow: hidden; margin: 0.45rem 0 0.5rem; }
+    .idbar > i { display: block; height: 100%; background: var(--ok); }
+    .idbar.warn > i { background: var(--warn); }
+    .idbar.bad > i { background: var(--bad); }
+    .join-row {
+      margin-top: 0.7rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+    }
+    .join {
+      font-size: 0.75rem;
+      padding: 0.35rem 0.6rem;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: var(--bg-elev);
+      color: var(--muted);
+    }
+    .join.ok { color: var(--ok); }
+    .join.bad { color: var(--bad); }
+
+    .tabs { display: flex; gap: 0.3rem; flex-wrap: wrap; }
+    .tabs button {
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 0.28rem 0.7rem;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .tabs button.on { background: var(--panel-2); color: var(--text); border-color: #3d4c5c; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.75rem;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 0.95rem 1rem 0.85rem;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      text-align: left;
+      box-shadow: var(--shadow);
+      min-height: 168px;
+    }
+    .card:hover { border-color: #3d4c5c; }
+    .card.ready { border-color: color-mix(in srgb, var(--ok) 28%, var(--line)); }
+    .card.estimate { border-color: color-mix(in srgb, var(--warn) 32%, var(--line)); }
+    .card.paused { border-style: dashed; opacity: 0.95; }
+    .card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; }
+    .name { font-size: 0.84rem; font-weight: 600; line-height: 1.3; }
+    .badge {
+      flex-shrink: 0;
+      font-size: 0.65rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      padding: 0.18rem 0.42rem;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      color: var(--muted);
+    }
+    .badge.ready { color: var(--ok); background: var(--ok-bg); }
+    .badge.estimate { color: var(--warn); background: var(--warn-bg); }
+    .badge.paused { color: var(--bad); background: var(--bad-bg); }
+    .value {
+      font-size: 1.7rem;
       font-weight: 700;
       letter-spacing: -0.04em;
       font-variant-numeric: tabular-nums;
       line-height: 1.1;
     }
-    .n.sm { font-size: 1.2rem; }
-    .n.mute { color: var(--muted); }
-    .n.ok { color: #86efac; }
-    .n.warn { color: #fde68a; }
-    .n.bad { color: #fdba74; }
-    .marks { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; }
-    .dot {
-      width: 0.55rem;
-      height: 0.55rem;
-      border-radius: 50%;
-      display: inline-block;
-      flex-shrink: 0;
-    }
-    .dot.ok { background: var(--ok); }
-    .dot.proxy, .dot.warn { background: var(--warn); }
-    .dot.blocked, .dot.bad { background: var(--err); }
-    .chip {
-      font-size: 0.68rem;
-      font-weight: 700;
-      font-variant-numeric: tabular-nums;
-      padding: 0.12rem 0.38rem;
-      border-radius: 999px;
-      border: 1px solid var(--border);
+    .value.muted { color: var(--faint); }
+    .value.ok { color: #86efac; }
+    .value.warn { color: #fde68a; }
+    .sub { color: var(--muted); font-size: 0.75rem; }
+    .why {
+      margin-top: auto;
       color: var(--muted);
-    }
-    .chip.ok { color: #86efac; border-color: color-mix(in srgb, var(--ok) 45%, var(--border)); }
-    .chip.warn { color: #fde68a; border-color: color-mix(in srgb, var(--warn) 45%, var(--border)); }
-    .bar {
-      height: 4px;
-      border-radius: 99px;
-      background: #12181f;
+      font-size: 0.74rem;
+      line-height: 1.4;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
       overflow: hidden;
     }
-    .bar > i { display: block; height: 100%; border-radius: 99px; background: var(--ok); }
-    .bar.warn > i { background: var(--warn); }
-    .bar.bad > i { background: var(--err); }
-    .trend.up { color: #86efac; }
-    .trend.down { color: #fca5a5; }
-    .trend.flat { color: var(--muted); }
-    .ask {
-      display: flex;
-      align-items: center;
-      gap: 0.45rem;
-      padding: 0.55rem 0.8rem;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: #12181f;
-      font-size: 0.8rem;
-    }
-    .ask b {
-      width: 1.2rem;
-      height: 1.2rem;
-      border-radius: 50%;
-      display: grid;
-      place-items: center;
-      background: var(--accent);
-      font-size: 0.75rem;
-      flex-shrink: 0;
-    }
-    .ask span {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      color: var(--muted);
-    }
-    .legend {
-      display: flex;
-      gap: 0.85rem;
-      flex-wrap: wrap;
-      font-size: 0.72rem;
-      color: var(--muted);
-      margin-top: 0.4rem;
-    }
-    .legend span { display: inline-flex; align-items: center; gap: 0.3rem; }
-    .viz { margin-top: 0.35rem; display: flex; flex-direction: column; gap: 0.28rem; }
+    .viz { margin-top: 0.25rem; display: flex; flex-direction: column; gap: 0.28rem; }
     .funnel-row {
       display: grid;
       grid-template-columns: minmax(0, 1fr) 3fr auto;
@@ -175,241 +392,316 @@
       color: var(--muted);
     }
     .funnel-lab { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .funnel-track {
-      height: 8px;
-      border-radius: 99px;
-      background: #12181f;
-      overflow: hidden;
-    }
+    .funnel-track { height: 8px; border-radius: 99px; background: #0c1015; overflow: hidden; }
     .funnel-track > i { display: block; height: 100%; background: #60a5fa; border-radius: 99px; }
     .funnel-n { font-variant-numeric: tabular-nums; color: var(--text); }
-    .spark {
-      display: flex;
-      align-items: flex-end;
-      gap: 2px;
-      height: 42px;
+    .spark { display: flex; align-items: flex-end; gap: 2px; height: 42px; }
+    .spark i { flex: 1; min-width: 3px; background: #60a5fa; border-radius: 2px 2px 0 0; opacity: 0.85; }
+    a.ph { font-size: 0.72rem; color: #93c5fd; text-decoration: none; }
+
+    .empty { color: var(--muted); font-size: 0.85rem; padding: 1.2rem; border: 1px dashed var(--line); border-radius: var(--radius); }
+
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(6, 8, 12, 0.55);
+      z-index: 20;
     }
-    .spark i {
-      flex: 1;
-      min-width: 3px;
-      background: #60a5fa;
-      border-radius: 2px 2px 0 0;
-      opacity: 0.85;
+    .drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      height: 100%;
+      width: min(420px, 100%);
+      background: var(--bg-elev);
+      border-left: 1px solid var(--line);
+      z-index: 21;
+      padding: 1.15rem 1.2rem 2rem;
+      overflow: auto;
     }
-    a.ph {
-      font-size: 0.68rem;
-      color: #93c5fd;
-      text-decoration: none;
+    .drawer h3 { margin: 0.15rem 0 0.35rem; font-size: 1.05rem; }
+    .drawer p { color: var(--muted); font-size: 0.85rem; line-height: 1.5; }
+    .drawer .row { margin-top: 1rem; }
+    .drawer .k { font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--faint); margin-bottom: 0.3rem; }
+    .close { float: right; border: 1px solid var(--line); border-radius: 8px; padding: 0.25rem 0.5rem; font-size: 0.78rem; }
+
+    .skel {
+      height: 1.1rem;
+      border-radius: 6px;
+      background: linear-gradient(90deg, var(--panel) 0%, var(--panel-2) 50%, var(--panel) 100%);
+      background-size: 200% 100%;
+      animation: pulse 1.2s ease-in-out infinite;
+    }
+    @keyframes pulse { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
+
+    @media (max-width: 980px) {
+      .app { grid-template-columns: 1fr; }
+      .nav { display: none; }
+      .grid, .products, .actions { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 640px) {
+      .grid, .products, .actions { grid-template-columns: 1fr; }
+      .top { flex-wrap: wrap; }
+      .page { padding: 1rem; }
     }
   </style>
 </head>
 <body>
-  <div class="container-fluid py-3 px-3 px-lg-4" x-data="board()" x-cloak>
-    <div class="row align-items-center gy-2 mb-3">
-      <div class="col">
-        <h1 x-text="meta.helix_project_name || 'KPI'"></h1>
-        <div class="crumb" x-show="!loading && !error" x-text="crumb()"></div>
+  <div class="app" x-data="board()" x-cloak>
+    <aside class="nav">
+      <a class="brand" href="/dashboard">
+        <span class="mark">H</span>
+        <span>
+          <b>Helix</b>
+          <span>Product metrics</span>
+        </span>
+      </a>
+      <div class="nav-links">
+        <button type="button" :class="tab === 'overview' && 'on'" @click="tab = 'overview'">Overview</button>
+        <button type="button" :class="tab === 'metrics' && 'on'" @click="tab = 'metrics'; filter = 'all'">Metrics</button>
+        <button type="button" @click="tab = 'overview'; openHealth = true">Data quality</button>
+        <button type="button" @click="tab = 'overview'; scrollActions()">Next actions</button>
+        <button type="button" :class="tab === 'sources' && 'on'" @click="tab = 'sources'">Sources</button>
       </div>
-      <div class="col-auto">
-        <a class="btn secondary" href="/">Connect</a>
-        <button type="button" class="secondary" @click="load()" :disabled="loading">↻</button>
+      <div class="nav-foot">
+        <a href="/">Workspace · PostHog</a>
       </div>
-    </div>
+    </aside>
 
-    <div class="row" x-show="error">
-      <div class="col-12">
-        <div class="status err" x-text="error"></div>
-      </div>
-    </div>
-    <div class="row" x-show="loading && !error">
-      <div class="col-12">
-        <div class="status">⋯</div>
-      </div>
-    </div>
-
-    <div x-show="!loading && !error && meta.helix_project_name">
-      <div class="row" x-show="meta.question">
-        <div class="col-12">
-          <div class="ask" :title="meta.question">
-            <b>?</b>
-            <span x-text="meta.question"></span>
-          </div>
+    <div class="main">
+      <header class="top">
+        <div>
+          <h1 x-text="meta.helix_project_name || 'Metrics'"></h1>
+          <div class="crumb" x-show="!loading && !error" x-text="crumb()"></div>
         </div>
-      </div>
-
-      <h2 class="section">Trust</h2>
-      <div class="row g-2">
-        <template x-for="check in (meta.trust || [])" :key="check.id">
-          <div class="col-6 col-sm-4 col-lg">
-            <article class="tile" :class="edge(check.status)" :title="check.detail">
-              <div class="marks">
-                <span class="dot" :class="check.status"></span>
-                <span class="k" x-text="trustLabel(check)"></span>
-              </div>
-              <div class="n sm" :class="tone(check.status)" x-text="mark(check.status)"></div>
-            </article>
-          </div>
-        </template>
-      </div>
-      <div class="legend">
-        <span><i class="dot ok"></i> ok</span>
-        <span><i class="dot warn"></i> proxy</span>
-        <span><i class="dot bad"></i> blocked</span>
-        <span>hover a tile for why</span>
-      </div>
-
-      <h2 class="section">Census</h2>
-      <div class="row g-2">
-        <template x-for="surf in (meta.census || [])" :key="surf.id">
-          <div class="col-12 col-sm-6 col-lg-3">
-            <article class="tile" :class="surf.is_activation_census ? 'star' : ''" :title="surfTitle(surf)">
-              <div class="marks">
-                <span class="k" x-text="surf.name"></span>
-                <span class="chip ok" x-show="surf.is_activation_census">★</span>
-                <span class="chip" x-text="shapeMark(surf.id_shape)"></span>
-              </div>
-              <div class="n" x-text="surf.ok ? fmtInt(surf.users) : '—'"></div>
-              <div class="bar" :class="idBarClass(surf)" :title="pct(surf.identified_rate) + ' identified'">
-                <i :style="'width:' + barPct(surf.identified_rate)"></i>
-              </div>
-              <div class="marks">
-                <span class="chip" x-text="fmtInt(surf.events)"></span>
-                <span class="trend" :class="wowDir(surf)" x-text="wowMark(surf)"></span>
-                <span class="chip warn" x-show="surf.top_id_share >= 0.15" x-text="pct(surf.top_id_share)"></span>
-              </div>
-            </article>
-          </div>
-        </template>
-        <template x-for="vol in (meta.volume_checks || [])" :key="vol.id">
-          <div class="col-12 col-sm-6 col-lg-3">
-            <article class="tile proxy" :title="vol.event">
-              <div class="k" x-text="volShort(vol)"></div>
-              <div class="n mute" x-text="vol.ok ? fmtInt(vol.users) : '—'"></div>
-              <span class="chip" x-text="fmtInt(vol.events)"></span>
-            </article>
-          </div>
-        </template>
-      </div>
-      <div class="row g-2 mt-0">
-        <template x-for="pair in (meta.overlap || [])" :key="pair.left_id + pair.right_id">
-          <div class="col-6 col-lg-3">
-            <article class="tile" :class="pair.joinable ? 'ok-edge' : 'bad-edge'" :title="pair.detail">
-              <div class="k" x-text="pairShort(pair)"></div>
-              <div class="n" :class="pair.joinable ? 'ok' : 'bad'" x-text="fmtInt(pair.intersection)"></div>
-            </article>
-          </div>
-        </template>
-        <div class="col-6 col-lg-3" x-show="meta.latency">
-          <article class="tile" :title="latTitle()">
-            <div class="k">Δ t</div>
-            <div class="n" x-text="(meta.latency && meta.latency.median_display) || '—'"></div>
-            <span class="chip" x-text="meta.latency ? fmtInt(meta.latency.users_with_both) : ''"></span>
-          </article>
+        <div class="grow"></div>
+        <div class="src" x-show="!loading && !error">
+          <template x-for="p in (meta.posthog_projects || [])" :key="p.project_id">
+            <span class="pill" x-text="p.name"></span>
+          </template>
         </div>
-      </div>
+        <button class="btn ghost" type="button" @click="load()" :disabled="loading">Refresh</button>
+        <a class="btn ghost" href="/">Connect</a>
+      </header>
 
-      <h2 class="section">Live</h2>
-      <div class="row g-2">
-        <template x-for="card in liveCards()" :key="card.sort_order + card.name">
-          <div class="col-12 col-md-4">
-            <article class="tile ok-edge" :title="cardTitle(card)">
-              <div class="k" x-text="shortName(card)"></div>
-              <div class="n ok" x-text="card.display || '—'"></div>
-              <div class="marks">
-                <span class="chip" x-show="card.window_days" x-text="card.window_days + 'd'"></span>
-                <span class="chip" x-show="card.measure === 'event_rate'" x-text="fmtInt(card.numerator_events) + '/' + fmtInt(card.denominator_events)"></span>
-                <span class="chip" x-show="card.measure === 'uniq'" x-text="fmtInt(card.events)"></span>
-                <span class="chip" x-show="card.measure === 'events_per_user'" x-text="fmtInt(card.events) + '/' + fmtInt(card.users)"></span>
-                <span class="chip" x-show="card.direction === 'down'">↓</span>
+      <div class="page">
+        <div x-show="error" class="status err" x-text="error"></div>
+
+        <div x-show="loading && !error" class="grid" style="margin-top:0.4rem">
+          <div class="card"><div class="skel"></div><div class="skel" style="width:40%;margin-top:1.4rem"></div></div>
+          <div class="card"><div class="skel"></div><div class="skel" style="width:40%;margin-top:1.4rem"></div></div>
+          <div class="card"><div class="skel"></div><div class="skel" style="width:40%;margin-top:1.4rem"></div></div>
+        </div>
+
+        <div x-show="!loading && !error && meta.helix_project_name">
+          <section class="banner" :class="healthTone()" x-show="(meta.trust || []).length">
+            <button class="banner-head" type="button" @click="openHealth = !openHealth">
+              <div>
+                <h2>Data quality</h2>
+                <p x-text="healthSummary()"></p>
               </div>
-              <div class="viz" x-show="card.chart">
-                <div class="marks">
-                  <span class="chip ok">ph</span>
-                  <span class="k" x-text="card.chart && card.chart.name"></span>
-                  <a class="ph" x-show="card.chart && card.chart.url" :href="card.chart && card.chart.url" target="_blank" rel="noreferrer">↗</a>
-                </div>
-                <template x-for="step in ((card.chart && card.chart.steps) || [])" :key="step.name">
-                  <div class="funnel-row">
-                    <span class="funnel-lab" x-text="shortStep(step.name)" :title="step.name"></span>
-                    <div class="funnel-track"><i :style="'width:' + funnelPct(card.chart, step) + '%'"></i></div>
-                    <span class="funnel-n" x-text="fmtInt(step.count)"></span>
+              <div class="counts">
+                <b class="ready" x-show="readyCount()">Ready <span x-text="readyCount()"></span></b>
+                <b class="est" x-show="estimateCount()">Estimates <span x-text="estimateCount()"></span></b>
+                <b class="paused" x-show="pausedCount()">Paused <span x-text="pausedCount()"></span></b>
+              </div>
+              <span class="chev" x-text="openHealth ? '▾' : '▸'"></span>
+            </button>
+            <div class="checks" x-show="openHealth">
+              <template x-for="check in (meta.trust || [])" :key="check.id">
+                <div class="check">
+                  <span class="badge" :class="tone(check.status)" x-text="healthBadge(check.status)"></span>
+                  <div>
+                    <strong x-text="check.label || check.id"></strong>
+                    <p x-text="check.detail"></p>
                   </div>
-                </template>
-                <div class="spark" x-show="card.chart && card.chart.type === 'trend'">
-                  <template x-for="(h, i) in spark(card.chart)" :key="i">
-                    <i :style="'height:' + h + '%'"></i>
-                  </template>
-                </div>
-              </div>
-            </article>
-          </div>
-        </template>
-      </div>
-
-        <p class="meta" x-show="!liveCards().length" style="color:var(--muted);font-size:0.75rem">—</p>
-
-      <h2 class="section">PostHog</h2>
-      <div class="row g-2">
-        <template x-for="chart in (meta.ph_charts || [])" :key="chart.rule">
-          <div class="col-12 col-md-6 col-lg-4">
-            <article class="tile ok-edge" :title="(chart.dashboard || '') + ' · ' + (chart.project_name || '')">
-              <div class="marks">
-                <span class="chip" x-text="chart.group"></span>
-                <span class="chip warn" x-show="chart.note" x-text="chart.note"></span>
-                <a class="ph" x-show="chart.url" :href="chart.url" target="_blank" rel="noreferrer">↗</a>
-              </div>
-              <div class="k" x-text="chart.name"></div>
-              <template x-for="step in (chart.steps || [])" :key="step.name">
-                <div class="funnel-row">
-                  <span class="funnel-lab" x-text="shortStep(step.name)" :title="step.name"></span>
-                  <div class="funnel-track"><i :style="'width:' + funnelPct(chart, step) + '%'"></i></div>
-                  <span class="funnel-n" x-text="fmtInt(step.count)"></span>
                 </div>
               </template>
-              <div class="spark" x-show="chart.type === 'trend'">
-                <template x-for="(h, i) in spark(chart)" :key="i">
-                  <i :style="'height:' + h + '%'"></i>
+            </div>
+          </section>
+
+          <section class="sec" id="next-actions" x-show="tab === 'overview'">
+            <div class="sec-h">
+              <h2>Next actions</h2>
+              <p>Fix tracking first. Product experiments only on Ready cards.</p>
+            </div>
+            <div class="actions">
+              <div class="action-col">
+                <h3>Fix tracking</h3>
+                <p>From data quality. These unblock Paused cards; they are not growth experiments.</p>
+                <template x-for="row in trackingActions()" :key="row.id">
+                  <article class="action">
+                    <div class="ah">
+                      <strong x-text="row.title"></strong>
+                      <span class="badge" :class="row.severity === 'blocked' ? 'paused' : 'estimate'" x-text="row.severity === 'blocked' ? 'Blocked' : 'Watch'"></span>
+                    </div>
+                    <p class="ev" x-show="row.evidence"><span class="k">Evidence · </span><span x-text="row.evidence"></span></p>
+                    <p class="hy" x-show="row.hypothesis"><span class="k">Hypothesis · </span><span x-text="row.hypothesis"></span></p>
+                    <p class="do" x-show="row.action"><span class="k">Do · </span><span x-text="row.action"></span></p>
+                    <div class="unblocks" x-show="(row.unblocks || []).length">
+                      <template x-for="name in (row.unblocks || [])" :key="name">
+                        <span x-text="name"></span>
+                      </template>
+                    </div>
+                  </article>
                 </template>
+                <p class="empty-col" x-show="!trackingActions().length">No tracking fixes from the current probes.</p>
               </div>
-            </article>
-          </div>
-        </template>
-      </div>
+              <div class="action-col">
+                <h3>Move the product</h3>
+                <p>Ready KPIs only. Estimates stay directional until identity or the real event exists.</p>
+                <template x-for="row in productActions()" :key="row.id">
+                  <button type="button" class="action clickable" @click="openAction(row)">
+                    <div class="ah">
+                      <strong x-text="row.title"></strong>
+                      <span class="badge" :class="row.severity === 'ready' ? 'ready' : 'estimate'" x-text="row.severity === 'ready' ? (row.display || 'Ready') : 'Directional'"></span>
+                    </div>
+                    <p class="ev" x-show="row.evidence"><span class="k">Evidence · </span><span x-text="row.evidence"></span></p>
+                    <p class="hy" x-show="row.hypothesis"><span class="k">Hypothesis · </span><span x-text="row.hypothesis"></span></p>
+                    <p class="do" x-show="row.action"><span class="k">Try · </span><span x-text="row.action"></span></p>
+                  </button>
+                </template>
+                <p class="empty-col" x-show="!productActions().length">No product experiments until tracking can support a live KPI.</p>
+              </div>
+            </div>
+          </section>
 
-      <h2 class="section">Proxy</h2>
-      <div class="row g-2">
-        <template x-for="card in proxyCards()" :key="card.sort_order + card.name">
-          <div class="col-12 col-md-4">
-            <article class="tile proxy warn-edge" :title="cardTitle(card)">
-              <div class="marks">
-                <span class="dot warn"></span>
-                <span class="k" x-text="shortName(card)"></span>
-              </div>
-              <div class="n warn" x-text="card.display || '—'"></div>
-              <div class="marks">
-                <span class="chip warn" x-show="card.cross_project">≠</span>
-                <span class="chip" x-show="card.numerator_users != null" x-text="fmtInt(card.numerator_users) + '/' + fmtInt(card.denominator_users)"></span>
-              </div>
-            </article>
-          </div>
-        </template>
-      </div>
+          <section class="sec" x-show="tab !== 'metrics'">
+            <div class="sec-h">
+              <h2>Who is active</h2>
+              <p>Unique people (or machines) on each connected product. Identity join is required before we treat these as one funnel.</p>
+            </div>
+            <div class="products">
+              <template x-for="surf in (meta.census || [])" :key="surf.id">
+                <article class="product" :class="surf.is_activation_census ? 'star' : ''">
+                  <div class="k">
+                    <span x-text="surf.name"></span>
+                    <span x-show="surf.is_activation_census"> · core value</span>
+                  </div>
+                  <div class="n" x-text="surf.ok ? fmtInt(surf.users) : '—'"></div>
+                  <div class="idbar" :class="idBarClass(surf)" :title="pct(surf.identified_rate) + ' identified'">
+                    <i :style="'width:' + barPct(surf.identified_rate)"></i>
+                  </div>
+                  <div class="meta">
+                    <span x-text="pct(surf.identified_rate) + ' identified'"></span>
+                    <span x-text="fmtInt(surf.events) + ' events'"></span>
+                    <span x-text="wowMark(surf)"></span>
+                  </div>
+                </article>
+              </template>
+            </div>
+            <div class="join-row">
+              <template x-for="pair in (meta.overlap || [])" :key="pair.left_id + pair.right_id">
+                <span class="join" :class="pair.joinable ? 'ok' : 'bad'" :title="pair.detail" x-text="pairShort(pair)"></span>
+              </template>
+              <span class="join" x-show="meta.latency" :title="latTitle()">
+                Time to succeed <b x-text="(meta.latency && meta.latency.median_display) || '—'"></b>
+              </span>
+              <template x-for="vol in (meta.volume_checks || [])" :key="vol.id">
+                <span class="join" :title="vol.event" x-text="(vol.label || vol.event) + ' · ' + fmtInt(vol.users) + ' people'"></span>
+              </template>
+            </div>
+          </section>
 
-      <h2 class="section">Blocked</h2>
-      <div class="row g-2">
-        <template x-for="card in blockedCards()" :key="card.sort_order + card.name">
-          <div class="col-12 col-md-4">
-            <article class="tile blocked bad-edge" :title="cardTitle(card)">
-              <div class="marks">
-                <span class="dot bad"></span>
-                <span class="k" x-text="shortName(card)"></span>
+          <section class="sec" x-show="tab !== 'sources'">
+            <div class="sec-h">
+              <h2>Metrics</h2>
+              <p>Same KPI set for this workspace. Values stay empty when the data cannot support the story.</p>
+              <div class="grow"></div>
+              <div class="tabs">
+                <button type="button" :class="filter === 'all' && 'on'" @click="filter = 'all'">All</button>
+                <button type="button" :class="filter === 'ready' && 'on'" @click="filter = 'ready'">Ready</button>
+                <button type="button" :class="filter === 'estimate' && 'on'" @click="filter = 'estimate'">Estimates</button>
+                <button type="button" :class="filter === 'paused' && 'on'" @click="filter = 'paused'">Paused</button>
               </div>
-              <div class="n mute">—</div>
-            </article>
-          </div>
-        </template>
+            </div>
+            <div class="grid">
+              <template x-for="card in visibleCards()" :key="card.sort_order + card.name">
+                <button type="button" class="card" :class="kind(card)" @click="select(card)">
+                  <div class="card-top">
+                    <div class="name" x-text="card.name"></div>
+                    <span class="badge" :class="kind(card)" x-text="kindLabel(card)"></span>
+                  </div>
+                  <div class="value" :class="valueClass(card)" x-text="valueText(card)"></div>
+                  <div class="sub" x-text="cardSub(card)"></div>
+                  <div class="viz" x-show="card.chart && kind(card) === 'ready'">
+                    <template x-for="step in ((card.chart && card.chart.steps) || [])" :key="step.name">
+                      <div class="funnel-row">
+                        <span class="funnel-lab" x-text="shortStep(step.name)" :title="step.name"></span>
+                        <div class="funnel-track"><i :style="'width:' + funnelPct(card.chart, step) + '%'"></i></div>
+                        <span class="funnel-n" x-text="fmtInt(step.count)"></span>
+                      </div>
+                    </template>
+                    <div class="spark" x-show="card.chart && card.chart.type === 'trend'">
+                      <template x-for="(h, i) in spark(card.chart)" :key="i">
+                        <i :style="'height:' + h + '%'"></i>
+                      </template>
+                    </div>
+                  </div>
+                  <p class="why" x-text="card.detail || card.rationale || card.next_step || ''"></p>
+                </button>
+              </template>
+            </div>
+            <p class="empty" x-show="!visibleCards().length">No metrics in this view.</p>
+          </section>
+
+          <section class="sec" x-show="tab !== 'metrics' && (meta.ph_charts || []).length">
+            <div class="sec-h">
+              <h2>From your analytics</h2>
+              <p>Existing PostHog charts that are useful context, not Helix KPI cards.</p>
+            </div>
+            <div class="grid">
+              <template x-for="chart in (meta.ph_charts || [])" :key="chart.rule">
+                <article class="card ready">
+                  <div class="card-top">
+                    <div class="name" x-text="chart.name"></div>
+                    <span class="badge" x-text="chart.group"></span>
+                  </div>
+                  <div class="sub" x-text="(chart.dashboard || '') + (chart.note ? ' · ' + chart.note : '')"></div>
+                  <template x-for="step in (chart.steps || [])" :key="step.name">
+                    <div class="funnel-row">
+                      <span class="funnel-lab" x-text="shortStep(step.name)" :title="step.name"></span>
+                      <div class="funnel-track"><i :style="'width:' + funnelPct(chart, step) + '%'"></i></div>
+                      <span class="funnel-n" x-text="fmtInt(step.count)"></span>
+                    </div>
+                  </template>
+                  <div class="spark" x-show="chart.type === 'trend'">
+                    <template x-for="(h, i) in spark(chart)" :key="i">
+                      <i :style="'height:' + h + '%'"></i>
+                    </template>
+                  </div>
+                  <a class="ph" x-show="chart.url" :href="chart.url" target="_blank" rel="noreferrer">Open in PostHog</a>
+                </article>
+              </template>
+            </div>
+          </section>
+        </div>
       </div>
     </div>
+
+    <div class="overlay" x-show="selected" @click="selected = null"></div>
+    <aside class="drawer" x-show="selected" @keydown.escape.window="selected = null">
+      <button class="close" type="button" @click="selected = null">Close</button>
+      <span class="badge" :class="selected && kind(selected)" x-text="selected ? kindLabel(selected) : ''"></span>
+      <h3 x-text="selected && selected.name"></h3>
+      <div class="value" :class="selected && valueClass(selected)" x-text="selected ? valueText(selected) : ''"></div>
+      <p x-text="selected && selected.description"></p>
+      <div class="row" x-show="selected && (selected.detail || selected.rationale)">
+        <div class="k">Why this number looks like this</div>
+        <p x-text="selected && (selected.detail || selected.rationale)"></p>
+      </div>
+      <div class="row" x-show="selected && kind(selected) !== 'ready' && selected.next_step">
+        <div class="k">What to fix</div>
+        <p x-text="selected && selected.next_step"></p>
+      </div>
+      <div class="row" x-show="selected && kind(selected) === 'ready' && selected.try_next">
+        <div class="k">What to try</div>
+        <p x-text="selected && selected.try_next"></p>
+      </div>
+      <div class="row" x-show="selected && selected.chart && selected.chart.url">
+        <a class="ph" :href="selected.chart.url" target="_blank" rel="noreferrer">Open bound chart in PostHog</a>
+      </div>
+    </aside>
   </div>
   <script>
     function board() {
@@ -418,37 +710,65 @@
         error: null,
         meta: {},
         cards: [],
+        filter: "all",
+        tab: "overview",
+        openHealth: true,
+        selected: null,
         crumb() {
           const days = this.meta.insight_window_days || 30;
-          const names = (this.meta.posthog_projects || []).map((p) => p.name).join(" · ");
-          return days + "d" + (names ? " · " + names : "");
+          return "Last " + days + " days";
         },
-        mark(status) {
-          return ({ ok: "✓", proxy: "~", blocked: "✕", live: "✓" })[status] || "·";
+        kind(card) {
+          if (!card) return "paused";
+          if (card.confidence === "proxy") return "estimate";
+          if (card.status === "live" && card.confidence !== "proxy") return "ready";
+          return "paused";
+        },
+        kindLabel(card) {
+          return ({ ready: "Ready", estimate: "Estimate", paused: "Paused" })[this.kind(card)];
         },
         tone(status) {
-          return ({ ok: "ok", proxy: "warn", blocked: "bad" })[status] || "";
+          return ({ ok: "ready", proxy: "estimate", blocked: "paused" })[status] || "paused";
         },
-        edge(status) {
-          return ({ ok: "ok-edge", proxy: "warn-edge", blocked: "bad-edge" })[status] || "";
+        healthBadge(status) {
+          return ({ ok: "Ok", proxy: "Watch", blocked: "Blocked" })[status] || status;
         },
-        trustLabel(check) {
-          const map = {
-            identity_join: "join",
-            identify_rate: "identify",
-            install_underfired: "install",
-            unit_mismatch: "unit",
-            id_shape_cli: "CLI ids",
-            id_shape_studio: "STU ids",
-            id_shape_web: "WEB ids",
-            concentration_cli: "CLI skew",
-            concentration_studio: "STU skew",
-            concentration_web: "WEB skew",
-          };
-          return map[check.id] || check.label || check.id;
+        healthTone() {
+          const trust = this.meta.trust || [];
+          if (trust.some((t) => t.status === "blocked") || this.pausedCount()) return "bad";
+          if (trust.some((t) => t.status === "proxy") || this.estimateCount()) return "warn";
+          return "ok";
         },
-        shapeMark(shape) {
-          return ({ email: "@", uuid: "◻", other: "#" })[shape] || "?";
+        healthSummary() {
+          if (this.meta.question) return this.meta.question;
+          if (this.pausedCount()) return "Some metrics are paused until identity or events can support them.";
+          if (this.estimateCount()) return "Some metrics are estimates. They use data that is close, not joinable people.";
+          return "Connected sources look healthy enough to show live metrics.";
+        },
+        readyCount() { return this.cards.filter((c) => this.kind(c) === "ready").length; },
+        estimateCount() { return this.cards.filter((c) => this.kind(c) === "estimate").length; },
+        pausedCount() { return this.cards.filter((c) => this.kind(c) === "paused").length; },
+        visibleCards() {
+          if (this.filter === "all") return this.cards;
+          return this.cards.filter((c) => this.kind(c) === this.filter);
+        },
+        valueText(card) {
+          if (this.kind(card) === "paused") return "—";
+          return card.display || "—";
+        },
+        valueClass(card) {
+          const k = this.kind(card);
+          if (k === "paused") return "muted";
+          if (k === "estimate") return "warn";
+          return "ok";
+        },
+        cardSub(card) {
+          const bits = [];
+          if (card.window_days) bits.push(card.window_days + " day window");
+          if (card.measure === "event_rate") bits.push("attempts, not unique people");
+          if (card.measure === "rate" && card.cross_project) bits.push("two products, not one funnel");
+          if (card.chart && card.chart.name) bits.push(card.chart.name);
+          return bits.join(" · ");
         },
         barPct(rate) {
           const n = Number(rate);
@@ -461,65 +781,25 @@
           if (n < 0.5) return "warn";
           return "";
         },
-        wowDir(surf) {
+        wowMark(surf) {
           const a = Number(surf.users_7d);
           const b = Number(surf.users_prev_7d);
-          if (!Number.isFinite(a) || !Number.isFinite(b) || b === 0) return "flat";
-          if (a > b) return "up";
-          if (a < b) return "down";
-          return "flat";
-        },
-        wowMark(surf) {
-          const dir = this.wowDir(surf);
-          const a = this.fmtInt(surf.users_7d);
-          if (dir === "up") return "▲ " + a;
-          if (dir === "down") return "▼ " + a;
-          return "– " + a;
-        },
-        surfTitle(surf) {
-          return [
-            surf.event,
-            surf.project_name,
-            this.pct(surf.identified_rate) + " identified",
-            surf.role || "",
-          ].filter(Boolean).join(" · ");
-        },
-        volShort(vol) {
-          return (vol.label || vol.event || "").replace(/completed/i, "").trim() || "vol";
+          if (!Number.isFinite(a) || !Number.isFinite(b) || b === 0) return "7d " + this.fmtInt(surf.users_7d);
+          if (a > b) return "▲ " + this.fmtInt(a);
+          if (a < b) return "▼ " + this.fmtInt(a);
+          return this.fmtInt(a);
         },
         pairShort(pair) {
-          const a = (pair.left || "").slice(0, 3).toUpperCase();
-          const b = (pair.right || "").slice(0, 3).toUpperCase();
-          return a + " ∩ " + b;
+          const a = pair.left || "";
+          const b = pair.right || "";
+          return pair.joinable
+            ? a + " joins " + b + " · " + this.fmtInt(pair.intersection)
+            : a + " cannot join " + b;
         },
         latTitle() {
           const l = this.meta.latency;
           if (!l) return "";
-          return (l.start_event || "") + " → " + (l.success_event || "") + " · same project";
-        },
-        shortName(card) {
-          const n = card.name || "";
-          return n
-            .replace("Nitrocloud ", "")
-            .replace("Nitro Studio ", "")
-            .replace("Community-Contributed MCP Servers Deployed", "Community deploys")
-            .replace("CLI Download to First Deploy Rate", "Download → deploy")
-            .replace("Time to First Production Deploy", "Time to deploy")
-            .replace("Build → Test → Deploy Completion Rate", "Build → deploy")
-            .replace("Deployment Success Rate", "Deploy success")
-            .replace("Monthly Active Deployers", "MAD")
-            .replace("Deploy Frequency (Deployments per Active Developer)", "Deploys / dev")
-            .replace("Free-to-Paid Conversion Rate", "Free → paid")
-            .replace("Test-to-Deploy Rate", "Test → deploy");
-        },
-        cardTitle(card) {
-          const bits = [
-            card.name,
-            card.display,
-            card.detail || card.rationale,
-            card.next_step,
-          ].filter(Boolean);
-          return bits.join("\n");
+          return (l.start_event || "") + " → " + (l.success_event || "");
         },
         fmtInt(v) {
           const n = Number(v);
@@ -532,18 +812,8 @@
           if (!Number.isFinite(n)) return "—";
           return (n * 100).toFixed(0) + "%";
         },
-        liveCards() {
-          return this.cards.filter((c) => c.status === "live" && c.confidence !== "proxy");
-        },
-        proxyCards() {
-          return this.cards.filter((c) => c.confidence === "proxy");
-        },
-        blockedCards() {
-          return this.cards.filter((c) => c.confidence === "none" || (c.status !== "live" && c.confidence !== "proxy"));
-        },
         shortStep(name) {
-          const s = String(name || "");
-          return s.replace(/_/g, " ").slice(0, 22);
+          return String(name || "").replace(/_/g, " ").slice(0, 22);
         },
         funnelPct(chart, step) {
           const steps = (chart && chart.steps) || [];
@@ -556,6 +826,23 @@
           const max = Math.max(1, ...data.map((v) => Number(v) || 0));
           return data.map((v) => Math.max(4, Math.round(((Number(v) || 0) / max) * 100)));
         },
+        trackingActions() {
+          return (this.meta.next_actions && this.meta.next_actions.tracking) || [];
+        },
+        productActions() {
+          return (this.meta.next_actions && this.meta.next_actions.product) || [];
+        },
+        select(card) { this.selected = card; },
+        openAction(row) {
+          const card = this.cards.find((c) => c.sort_order === row.kpi_sort_order);
+          if (card) this.selected = card;
+        },
+        scrollActions() {
+          this.$nextTick(() => {
+            const el = document.getElementById("next-actions");
+            if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+          });
+        },
         async load() {
           this.loading = true;
           this.error = null;
@@ -565,7 +852,7 @@
             if (!res.ok) {
               this.error = typeof data.detail === "string"
                 ? data.detail
-                : (data.detail?.message || "Connect PostHog first.");
+                : (data.detail?.message || "Connect PostHog to see metrics.");
               this.cards = [];
               this.meta = {};
               return;
